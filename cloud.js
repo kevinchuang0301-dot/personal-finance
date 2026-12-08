@@ -44,7 +44,7 @@ async function start(){
 		const base='https://www.gstatic.com/firebasejs/13.4.0/';
 		const [app,authApi,fire]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
 		api=fire; const firebase=app.initializeApp(firebaseConfig); auth=authApi.getAuth(firebase); store=fire.getFirestore(firebase);
-		await authApi.setPersistence(auth,authApi.browserSessionPersistence);
+		await authApi.setPersistence(auth,authApi.browserLocalPersistence);
 		$('login').onclick=async()=>{try{await authApi.signInWithPopup(auth,new authApi.GoogleAuthProvider());}catch(e){gate('登入失敗：請確認 Google 登入設定與授權網域。');console.error(e);}};
 		$('logout').onclick=async()=>{if(busy||pending)return;gate('正在登出…');try{await authApi.signOut(auth);location.reload();}catch(e){gate('登出失敗，請重新整理。');}};
 		authApi.onAuthStateChanged(auth,async user=>{
@@ -59,7 +59,7 @@ async function start(){
 				window.financeCloud={initial:data,account:user.email||user.displayName||'已登入',save(value){pending=structuredClone(value);void flush();}};
 				if(loaded){location.reload();return;}
 				loaded=true; $('cloudGate').hidden=true; $('cloudMain').hidden=false; $('nav').hidden=false; $('backup').hidden=false; $('syncStatus').textContent='已讀取雲端資料';
-				const script=document.createElement('script');script.src='./app.js?v=202612080019';script.onerror=()=>gate('網頁載入失敗，請重新整理。');document.body.append(script);
+				const script=document.createElement('script');script.src='./app.js?v=202612080020';script.onerror=()=>gate('網頁載入失敗，請重新整理。');document.body.append(script);
 				fire.onSnapshot(ref,{includeMetadataChanges:true},s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites||busy||pending||failed)return;if((s.exists()?s.data().revision:0)!==rev){gate('其他裝置已更新資料，請重新讀取。');$('reloadCloud').hidden=false;}},e=>{if(!failed){gate('雲端連線中斷，請重新讀取。');$('reloadCloud').hidden=false;} console.error(e);});
 			}catch(e){gate('無法讀取雲端資料，請確認 Firestore 與安全規則。');$('reloadCloud').hidden=false;console.error(e);}
 		});
