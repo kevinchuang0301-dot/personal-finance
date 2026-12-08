@@ -85,29 +85,12 @@
 .settings-refresh{display:none;align-items:center;justify-content:center;gap:6px}
 @media(max-width:600px){.settings-refresh{display:inline-flex;font-size:13px;white-space:nowrap}}
 
-/* Installments: keep the real card in place and clip its footer as it scrolls. */
-.plans-sticky-anchor{height:0}
-.plans-sticky-shell{display:contents}
+/* One original summary card per tab; the footer clips without reflow. */
+.summary-sticky-anchor{display:none}
+.summary-sticky-shell{display:contents}
 @media(max-width:600px){
-	.plans-sticky-shell{display:flow-root;position:sticky;top:env(safe-area-inset-top,0px);z-index:4;margin:0 0 var(--page-summary-gap);pointer-events:none;filter:drop-shadow(0 3px 6px #123b291f)}
-	.plans-sticky-shell>.page-summary{margin:0;box-shadow:none;pointer-events:auto;clip-path:inset(0 0 var(--plans-cut,0px) 0 round 18px)}
+	.summary-sticky-anchor{display:block;height:0}
+	.summary-sticky-shell{display:flow-root;position:sticky;top:env(safe-area-inset-top,0px);z-index:4;margin:0 0 var(--page-summary-gap);pointer-events:none;filter:drop-shadow(0 3px 6px #123b291f)}
+	.summary-sticky-shell>.page-summary{margin:0;box-shadow:none;pointer-events:auto;clip-path:inset(0 0 var(--summary-cut,0px) 0 round 18px)}
 }
-/* Mobile-only compact summary for the other tabs. */
-#mobileStickySummary{display:none}
-@media(max-width:600px){
-	#mobileStickySummary{display:block;position:fixed;top:env(safe-area-inset-top,0px);left:12px;right:12px;z-index:4;padding:9px 14px 11px;background:linear-gradient(125deg,#075b49,#118364);color:#fff;border-radius:0 0 15px 15px;box-shadow:0 5px 16px #123b2929;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-12px);transition:opacity .16s ease,transform .16s ease,visibility .16s}
-	#mobileStickySummary.is-visible{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)}
-	#mobileStickySummary .summary-month{justify-content:center;margin:0 0 8px}
-	#mobileStickySummary .summary-month button{height:30px}
-	#mobileStickySummary .sticky-home-grid{border-top:1px solid #ffffff30;padding-top:7px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-	.sticky-home-grid>div,.sticky-metric{display:flex;flex-direction:column;min-width:0;gap:2px}
-	.sticky-home-grid>div+div{padding-left:10px;border-left:1px solid #ffffff30}
-	.sticky-home-grid span,.sticky-metric span,.sticky-progress-label{color:#d1eee3;font-size:11px;line-height:1.3}
-	#mobileStickySummary strong{font-size:clamp(16px,4.6vw,22px);line-height:1.18;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.3px}
-	.sticky-summary-main{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #ffffff30;padding-top:7px}
-	.sticky-summary-main .tx-add{font-size:12px;padding:7px 10px;min-height:34px;flex-shrink:0}
-	#mobileStickySummary .bar{height:5px;margin:6px 0 0;background:#ffffff33}
-	#mobileStickySummary .bar i{background:#e4c777}
-}
-@media(prefers-reduced-motion:reduce){#mobileStickySummary{transition:none!important}}
-</style></head><body><div hidden aria-hidden="true"><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></div><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><img src="icon-192.png" alt="" class="login-logo"><h2>家庭記帳 · 雲端登入</h2><p class="muted">掌握每月支出，安心規劃生活</p><p class="muted">版本 202612080025</p><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div id="mobileStickySummary" aria-hidden="true" inert><div class="mobile-sticky-panel"></div></div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="monthPicker"><h2>選擇年月</h2><div class="pick-year-row"><button type="button" data-pick-year="-1" aria-label="上一年">‹</button><input id="pickYear" type="number" min="1900" max="9999" step="1" required aria-label="年份"><button type="button" data-pick-year="1" aria-label="下一年">›</button></div><div id="pickMonths" class="pick-months"></div><div class="actions"><button type="button" id="closeMonthPicker">取消</button></div></dialog><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>window.financeVersion='202612080025';const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);const settingsSync=document.getElementById('settingsSync');if(settingsSync)settingsSync.textContent=statusEl.textContent;};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script type="module" src="cloud.js?v=202612080025"></script></body></html>
+</style></head><body><div hidden aria-hidden="true"><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></div><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><img src="icon-192.png" alt="" class="login-logo"><h2>家庭記帳 · 雲端登入</h2><p class="muted">掌握每月支出，安心規劃生活</p><p class="muted">版本 202612080026</p><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="monthPicker"><h2>選擇年月</h2><div class="pick-year-row"><button type="button" data-pick-year="-1" aria-label="上一年">‹</button><input id="pickYear" type="number" min="1900" max="9999" step="1" required aria-label="年份"><button type="button" data-pick-year="1" aria-label="下一年">›</button></div><div id="pickMonths" class="pick-months"></div><div class="actions"><button type="button" id="closeMonthPicker">取消</button></div></dialog><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>window.financeVersion='202612080026';const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);const settingsSync=document.getElementById('settingsSync');if(settingsSync)settingsSync.textContent=statusEl.textContent;};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script type="module" src="cloud.js?v=202612080026"></script></body></html>
