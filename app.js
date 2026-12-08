@@ -72,20 +72,27 @@ function drawMonthOptions(selected){
 }
 const compactViewport=window.matchMedia('(max-width:600px)');
 let stickyFrame=0;
+function updatePlansStickySummary(view){
+	const shell=view.querySelector('.plans-sticky-shell');
+	const anchor=shell?.previousElementSibling;
+	const card=shell?.firstElementChild;
+	const footer=card?.querySelector('.page-summary-footer');
+	if(!anchor||!footer)return;
+	const full=card.getBoundingClientRect();
+	const distance=shell.getBoundingClientRect().top-anchor.getBoundingClientRect().top;
+	const limit=Math.max(0,full.bottom-footer.getBoundingClientRect().top);
+	// The layout height stays fixed; only the visible lower edge moves.
+	const cut=Math.min(limit,Math.max(0,distance));
+	const value=cut+'px';
+	if(shell.style.getPropertyValue('--plans-cut')!==value)shell.style.setProperty('--plans-cut',value);
+}
 function updateStickySummary(){
-	const sticky=$('mobileStickySummary');
-	const summary=$('view').querySelector('.page-summary');
-	const eligible=compactViewport.matches&&page!=='settings'&&summary&&!$('cloudMain').hidden;
-	let show=false;
-	if(eligible){
-		const summaryBottom=summary.getBoundingClientRect().bottom;
-		const pinned=sticky.getBoundingClientRect();
-		// Swap at the shared bottom edge: the visible remainder of the
-		// original card is exactly as tall as the compact card at this point.
-		show=page==='plans'
-			?pinned.height>0&&summaryBottom<=pinned.bottom
-			:summaryBottom<=pinned.top+2;
-	}
+	const sticky=$('mobileStickySummary'),view=$('view');
+	const mobile=compactViewport.matches&&!$('cloudMain').hidden;
+	if(mobile&&page==='plans')updatePlansStickySummary(view);
+	const summary=view.querySelector('.page-summary');
+	const show=mobile&&page!=='settings'&&page!=='plans'&&!!summary
+		&&summary.getBoundingClientRect().bottom<=sticky.getBoundingClientRect().top+2;
 	if(sticky.classList.contains('is-visible')!==show){
 		sticky.classList.toggle('is-visible',show);
 		sticky.inert=!show;
@@ -100,9 +107,8 @@ window.addEventListener('scroll',scheduleStickySummary,{passive:true});
 window.addEventListener('resize',scheduleStickySummary,{passive:true});
 function renderStickySummary(sum,f){
 	const sticky=$('mobileStickySummary');
-	sticky.dataset.stickyPage=page;
 	const panel=sticky.firstElementChild;
-	if(page==='settings'){panel.innerHTML='';updateStickySummary();return;}
+	if(page==='settings'||page==='plans'){panel.innerHTML='';updateStickySummary();scheduleStickySummary();return;}
 	let content='';
 	if(page==='home'){
 		const cardTotal=cardRows(month).reduce((s,t)=>s+t.display,0);
@@ -111,15 +117,12 @@ function renderStickySummary(sum,f){
 		const all=rows(month),done=all.filter(b=>b.paid).length,pending=all.length-done;
 		content=`<div class="sticky-summary-main"><strong>${pending} 項待繳</strong><span class="sticky-progress-label">已完成 ${done} / ${all.length} 項</span></div>${bar(all.length?done/all.length*100:0)}`;
 	}else{
-		const value=page==='tx'?cardRows(month).reduce((s,t)=>s+t.display,0):page==='plans'?f:sum;
-		const title=page==='tx'?'刷卡金額':page==='plans'?'分期負擔':'帳單金額';
-		const action=page==='tx'?'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>':page==='plans'?'<button class="tx-add" data-new="plans">＋ 新增分期</button>':'';
-		content=`<div class="sticky-summary-main"><div class="sticky-metric">${page==='plans'?'':`<span>${title}</span>`}<strong>${money(value)}</strong></div>${action}</div>`;
+		const value=page==='tx'?cardRows(month).reduce((s,t)=>s+t.display,0):sum;
+		const title=page==='tx'?'刷卡金額':'帳單金額';
+		const action=page==='tx'?'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>':'';
+		content=`<div class="sticky-summary-main"><div class="sticky-metric"><span>${title}</span><strong>${money(value)}</strong></div>${action}</div>`;
 	}
-	const monthRow=page==='plans'
-		?`<div class="page-summary-top"><h2>本月分期付款</h2>${monthControls()}</div>`
-		:monthControls();
-	const next=monthRow+content;
+	const next=monthControls()+content;
 	if(panel.innerHTML!==next)panel.innerHTML=next;
 	updateStickySummary();
 	scheduleStickySummary();
@@ -128,7 +131,7 @@ function render(){ ensureBills(month);let sum=total(month),paid=rows(month).filt
 if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div></div><div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
 if(page==='bills'){let all=rows(month),pending=all.filter(b=>!b.paid),done=all.filter(b=>b.paid);html=`${pageSummary('生活繳費提醒',pending.length+' 項待繳',`<button class="tx-add" data-manage="1">⚙ ${manageBills?'關閉管理':'項目管理'}</button>`,`<div class="summary-progress"><div class="summary-progress-label"><span>已完成 ${done.length} / ${all.length} 項</span><span>${all.length?Math.round(done.length/all.length*100):0}%</span></div>${bar(all.length?done.length/all.length*100:0)}</div>`)}<div class="card"><h3>待繳費 · ${pending.length} 項</h3>${listBills(pending)}<h3 class="group-label">已完成 · ${done.length} 項</h3>${listBills(done)}</div>${manageBills?`<div class="card"><div class="topline"><h2>週期繳費設定</h2><button class="primary" data-new="rules">＋ 新增項目</button></div><p class="muted">拖曳左側把手調整順序。</p><div id="ruleOrder">${db.rules.map(ruleRow).join('')||empty('尚未設定週期項目')}</div></div>`:''}`;}
 if(page==='tx'){let list=cardRows(month);html=`${pageSummary('本月已刷卡金額',money(list.reduce((s,t)=>s+t.display,0)),'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>',`<span>${list.length} 筆消費紀錄</span><span>含本月分期，非完整信用卡帳單</span>`)}<section class="card tx-list"><div class="topline"><h2>刷卡明細</h2><span class="muted">共 ${list.length} 筆</span></div>${list.map(t=>`<div class="line tx-entry"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted tx-date">${esc(t.date||t.month)}</div></div><span class="amount">${money(t.display)}</span><div class="tx-actions">${action(t.source,t.id)}</div></div>`).join('')||empty('本月沒有刷卡紀錄')}</section>`;}
-if(page==='plans'){let active=db.plans.filter(p=>p.month<=month&&shift(p.month,p.parts)>month),future=db.plans.filter(p=>p.month>month),closed=db.plans.filter(p=>shift(p.month,p.parts)<=month);let horizon=Array.from({length:121},(_,i)=>shift(month,i+1));let lower=horizon.find(m=>forecast(m)<f);html=`${pageSummary('本月分期付款',money(f),'<button class="tx-add" data-new="plans">＋ 新增分期</button>',`<div class="summary-detail"><span>下次負擔低於本月</span><strong>${lower||'—'}</strong></div><div class="summary-detail"><span>全部分期結束後</span><strong>${active.length||future.length?end:'無分期'}</strong></div>`)}<div class="card"><div class="topline"><h2>進行中的分期（${active.length}）</h2></div>${active.map(planCard).join('')||empty('本月無進行中的分期')}${future.length?`<h3 class="group-label">尚未開始（${future.length}）</h3>${future.map(planCard).join('')}`:''}<p class="muted">進度為入帳期數，不代表已完成付款。</p></div><div class="card"><h2>未來十二個月分期負擔</h2>${charts(Array.from({length:12},(_,i)=>[shift(month,i),forecast(shift(month,i))]))}</div><div class="card"><h2>消費模擬</h2><div class="form-grid"><div><label for="simPrice">預計金額</label><input id="simPrice" type="number" min="1" max="100000000" step="1" value="36000"></div><div><label for="simParts">分期期數</label><input id="simParts" type="number" min="2" max="120" step="1" value="12"></div><div><label for="simStart">首期月份</label><input id="simStart" type="month" value="${month}"></div></div><div id="simResult" class="sim-result"></div><p class="muted">零利率模擬，尾期補足差額，不會儲存正式紀錄。</p></div><div class="card"><details><summary>已結束的分期紀錄（${closed.length}）</summary>${closed.map(planCard).join('')||empty('沒有已結束紀錄')}</details></div>`;}
+if(page==='plans'){let active=db.plans.filter(p=>p.month<=month&&shift(p.month,p.parts)>month),future=db.plans.filter(p=>p.month>month),closed=db.plans.filter(p=>shift(p.month,p.parts)<=month);let horizon=Array.from({length:121},(_,i)=>shift(month,i+1));let lower=horizon.find(m=>forecast(m)<f);html=`<div class="plans-sticky-anchor" aria-hidden="true"></div><div class="plans-sticky-shell">${pageSummary('本月分期付款',money(f),'<button class="tx-add" data-new="plans">＋ 新增分期</button>',`<div class="summary-detail"><span>下次負擔低於本月</span><strong>${lower||'—'}</strong></div><div class="summary-detail"><span>全部分期結束後</span><strong>${active.length||future.length?end:'無分期'}</strong></div>`)}</div><div class="card"><div class="topline"><h2>進行中的分期（${active.length}）</h2></div>${active.map(planCard).join('')||empty('本月無進行中的分期')}${future.length?`<h3 class="group-label">尚未開始（${future.length}）</h3>${future.map(planCard).join('')}`:''}<p class="muted">進度為入帳期數，不代表已完成付款。</p></div><div class="card"><h2>未來十二個月分期負擔</h2>${charts(Array.from({length:12},(_,i)=>[shift(month,i),forecast(shift(month,i))]))}</div><div class="card"><h2>消費模擬</h2><div class="form-grid"><div><label for="simPrice">預計金額</label><input id="simPrice" type="number" min="1" max="100000000" step="1" value="36000"></div><div><label for="simParts">分期期數</label><input id="simParts" type="number" min="2" max="120" step="1" value="12"></div><div><label for="simStart">首期月份</label><input id="simStart" type="month" value="${month}"></div></div><div id="simResult" class="sim-result"></div><p class="muted">零利率模擬，尾期補足差額，不會儲存正式紀錄。</p></div><div class="card"><details><summary>已結束的分期紀錄（${closed.length}）</summary>${closed.map(planCard).join('')||empty('沒有已結束紀錄')}</details></div>`;}
 if(page==='stats')html=`${pageSummary('本月帳單金額',money(sum),'',`<span>已完成繳費 ${money(paid)}</span><span>共 ${rows(month).length} 項帳單</span>`)}<div class="card"><h2>近十二個月帳單金額</h2>${charts(Array.from({length:12},(_,i)=>[shift(month,i-11),total(shift(month,i-11))]))}<div class="muted">未輸入帳單的月份顯示 0，並非確認沒有支出。</div></div><div class="card"><h2>本月帳單分布</h2>${charts(rows(month).map(b=>[b.name,b.amount]))||empty('尚無資料')}</div>`;
 if(page==='settings')html=`<section class="card hero page-summary settings-summary"><div class="page-summary-top"><h2>設定</h2><button type="button" class="tx-add settings-refresh" data-settings-refresh="1" aria-label="重新整理網頁"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg>重新整理</button></div><div class="page-summary-main"><div class="page-summary-value">家庭記帳</div></div><div class="page-summary-footer"><span>版本 ${esc(window.financeVersion)}</span></div></section><section class="card settings-card"><h2>資料管理</h2><div class="line"><div class="grow"><strong>匯出與匯入</strong><div class="muted">備份帳本、合併匯入或完整還原</div></div><button class="primary" data-settings-backup="1">資料管理</button></div></section><section class="card settings-card"><h2>帳號與雲端</h2><div class="line"><div class="grow"><strong>Google 帳號</strong><div class="muted">${esc(window.financeCloud.account||'已登入')}</div></div><button class="danger" data-settings-logout="1">登出</button></div><div class="line"><div class="grow"><strong>雲端同步</strong><div class="muted" id="settingsSync">${esc($('syncStatus').textContent)}</div></div></div></section><section class="card settings-card"><h2>關於</h2><div class="line"><div class="grow"><strong>家庭記帳</strong><div class="muted">掌握每月支出，安心規劃生活</div></div><span class="muted">${esc(window.financeVersion)}</span></div></section>`;
 $('view').innerHTML=html;renderStickySummary(sum,f);if(page==='plans'){for(const id of ['simPrice','simParts','simStart'])$(id).addEventListener('input',updateSimulation);updateSimulation();}$('nav').innerHTML=[['home','⌂','首頁'],['bills','▤','繳費'],['tx','▱','刷卡'],['plans','▥','分期'],['stats','▧','統計'],['settings','⚙','設定']].map(([k,i,t])=>`<button data-page="${k}" class="${page===k?'active':''}"><span>${i}</span>${t}</button>`).join('');}
