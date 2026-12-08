@@ -110,16 +110,6 @@ function statsTrend(points,selected){
 	return points.map(p=>`<div class="chartrow stats-month${p.month===selected?' stats-selected':''}"${p.month===selected?' aria-current="true"':''}><span class="stats-month-label">${esc(p.month)}${p.month===selected?`<small>${p.month===localMonth()?'本月':'所選月份'}</small>`:''}</span><div class="stats-track" aria-hidden="true">${bar(p.amount/max*100)}</div><span class="amount">${p.count?money(p.amount):'無紀錄'}</span></div>`).join('');
 }
 function statsCardTotals(items){return items.reduce((total,t)=>total+t.display,0);}
-function statsCardChanges(current,previous){
-	const changes=new Map();
-	for(const [items,key] of [[current,'current'],[previous,'previous']])for(const t of items){
-		const label=t.name.trim()||'未命名', normalized=label.normalize('NFKC').toLocaleLowerCase('zh-TW');
-		if(!changes.has(normalized))changes.set(normalized,{label,current:0,previous:0});
-		changes.get(normalized)[key]+=t.display;
-	}
-	return [...changes.values()].map(row=>({...row,delta:row.current-row.previous})).filter(row=>row.delta!==0).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.label.localeCompare(b.label,'zh-TW'));
-}
-function statsDelta(n){return (n>0?'＋':n<0?'−':'')+money(Math.abs(n));}
 function renderStats(selected){
 	const periods=Array.from({length:6},(_,i)=>shift(selected,i-5)), previousMonth=shift(selected,-1);
 	const cardMonths=periods.map(m=>{const items=cardRows(m);return {month:m,items,count:items.length,amount:statsCardTotals(items)};});
@@ -127,14 +117,13 @@ function renderStats(selected){
 	const current=cardMonths.at(-1),previous=cardMonths.at(-2),bills=billMonths.at(-1);
 	const comparable=!!(current.count&&previous.count),delta=current.amount-previous.amount;
 	const comparison=!comparable?'有月份無刷卡紀錄，暫不比較':delta===0?'與前一月相同':`比前一月${delta>0?'多':'少'} ${money(Math.abs(delta))}`;
-	const largest=current.items.slice().sort((a,b)=>b.display-a.display).slice(0,3);
-	const changes=comparable?statsCardChanges(current.items,previous.items).slice(0,3):[];
+	const largest=current.items.slice().sort((a,b)=>b.display-a.display).slice(0,5);
 	const paid=bills.items.filter(b=>b.paid).reduce((sum,b)=>sum+b.amount,0);
 	return `<section class="card hero page-summary home-unified-summary stats-summary"><div class="page-summary-top"><h2>支出統計</h2>${monthControls()}</div><div class="home-summary-values"><div class="home-summary-column"><span>刷卡消費</span><div class="page-summary-value">${current.count?money(current.amount):'—'}</div></div><div class="home-summary-column"><span>生活繳費</span><div class="page-summary-value">${bills.count?money(bills.amount):'—'}</div></div></div><div class="page-summary-footer home-summary-footer"><span>僅已記錄刷卡，含本期分期</span><span>繳費已完成 ${money(paid)}</span></div></section>
 	<section class="card stats-card"><div class="topline"><div class="grow"><h2>刷卡消費｜近 6 個月</h2><p class="muted stats-caption">依入帳月份統計，含本期分期，不另加分期金額。僅統計已記錄的刷卡，非完整帳單。</p></div></div><div class="stats-comparison"><strong>${comparison}</strong><span>${esc(previousMonth)}：${previous.count?money(previous.amount):'無紀錄'}</span></div>${statsTrend(cardMonths,selected)}</section>
-	<section class="card stats-card"><h2>刷卡明細</h2><h3>所選月份金額最高</h3>${largest.map(t=>`<div class="line stats-line"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted">${esc(t.date||selected)}</div></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('沒有已記錄的刷卡')}
-	<h3>與前一月差最多的項目</h3>${changes.map(t=>`<div class="line stats-line"><div class="grow"><strong>${esc(t.label)}</strong><div class="muted">${money(t.previous)} → ${money(t.current)}</div></div><span class="amount">${statsDelta(t.delta)}</span></div>`).join('')||empty(comparable?'沒有金額差異':'需要兩個月都有紀錄才能比較')}</section>
-	<section class="card stats-card"><h2>生活繳費｜近 6 個月</h2><p class="muted stats-caption">只統計生活繳費項目，不與刷卡金額相加。</p>${statsTrend(billMonths,selected)}<h3>所選月份繳費分布</h3>${charts(bills.items.map(b=>[b.name,b.amount]))||empty('沒有生活繳費紀錄')}</section>`;
+	<section class="card stats-card"><h2>所選月份金額最高的 5 筆刷卡</h2>${largest.map(t=>`<div class="line stats-line"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted">${esc(t.date||selected)}</div></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('沒有已記錄的刷卡')}
+	</section>
+	<section class="card stats-card"><h2>生活繳費｜近 6 個月</h2><p class="muted stats-caption">依「繳費」頁的項目加總。若你有列入信用卡帳單，可能與已記錄的刷卡消費重疊，兩欄不能直接相加。</p>${statsTrend(billMonths,selected)}<h3>所選月份繳費分布</h3>${charts(bills.items.map(b=>[b.name,b.amount]))||empty('沒有生活繳費紀錄')}</section>`;
 }
 function render(){ ensureBills(month);let sum=total(month),paid=rows(month).filter(b=>b.paid).reduce((s,b)=>s+b.amount,0),f=forecast(month),end=db.plans.filter(p=>shift(p.month,p.parts)>month).map(p=>shift(p.month,p.parts)).sort().at(-1)||month;let html='';
 if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div></div><div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
