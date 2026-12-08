@@ -78,12 +78,13 @@ function updateStickySummary(){
 	const eligible=compactViewport.matches&&page!=='settings'&&summary&&!$('cloudMain').hidden;
 	let show=false;
 	if(eligible){
-		const distance=summary.getBoundingClientRect().bottom-sticky.getBoundingClientRect().top;
-		// On the installments pilot, only the inner card moves. The shell is
-		// stable and the two thresholds prevent rapid reversals near the edge.
+		const summaryBottom=summary.getBoundingClientRect().bottom;
+		const pinned=sticky.getBoundingClientRect();
+		// Swap at the shared bottom edge: the visible remainder of the
+		// original card is exactly as tall as the compact card at this point.
 		show=page==='plans'
-			?(sticky.classList.contains('is-visible')?distance<10:distance<=-2)
-			:distance<=2;
+			?pinned.height>0&&summaryBottom<=pinned.bottom
+			:summaryBottom<=pinned.top+2;
 	}
 	if(sticky.classList.contains('is-visible')!==show){
 		sticky.classList.toggle('is-visible',show);
