@@ -52,7 +52,7 @@ function updateSimulation(){let price=Number($('simPrice')?.value),parts=Number(
 function charts(items){let max=Math.max(1,...items.map(x=>x[1]));return items.map(([m,n])=>`<div class="chartrow"><span class="muted">${esc(m)}</span>${bar(n/max*100)}<span class="amount">${money(n)}</span></div>`).join('')}
 function monthControls(){
 	const [y,m]=month.split('-').map(Number);
-	return `<div class="summary-month"><button type="button" data-month-step="-1" aria-label="上個月">‹</button><button type="button" class="month-open" data-month-open="1" aria-label="選擇年份與月份"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><span>${y} 年 ${m} 月</span><span class="month-caret">⌄</span></button><button type="button" data-month-step="1" aria-label="下個月">›</button></div>`;
+	return `<div class="summary-month"><button type="button" data-month-step="-1" aria-label="上個月">‹</button><button type="button" class="month-open" data-month-open="1" aria-label="選擇年份與月份"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><span>${y} 年 ${m} 月</span></button><button type="button" data-month-step="1" aria-label="下個月">›</button></div>`;
 }
 function pageSummary(title,value,action='',footer='',extra=''){
 	return `<section class="card hero page-summary ${extra}"><div class="page-summary-top"><h2>${title}</h2>${monthControls()}</div><div class="page-summary-main"><div class="page-summary-value">${value}</div>${action}</div><div class="page-summary-footer">${footer}</div></section>`;
