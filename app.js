@@ -75,10 +75,21 @@ let stickyFrame=0;
 function updateStickySummary(){
 	const sticky=$('mobileStickySummary');
 	const summary=$('view').querySelector('.page-summary');
-	const show=compactViewport.matches&&page!=='settings'&&summary&&!$('cloudMain').hidden&&summary.getBoundingClientRect().bottom<=sticky.getBoundingClientRect().top+2;
-	sticky.classList.toggle('is-visible',!!show);
-	sticky.inert=!show;
-	sticky.setAttribute('aria-hidden',String(!show));
+	const eligible=compactViewport.matches&&page!=='settings'&&summary&&!$('cloudMain').hidden;
+	let show=false;
+	if(eligible){
+		const distance=summary.getBoundingClientRect().bottom-sticky.getBoundingClientRect().top;
+		// On the installments pilot, only the inner card moves. The shell is
+		// stable and the two thresholds prevent rapid reversals near the edge.
+		show=page==='plans'
+			?(sticky.classList.contains('is-visible')?distance<10:distance<=-2)
+			:distance<=2;
+	}
+	if(sticky.classList.contains('is-visible')!==show){
+		sticky.classList.toggle('is-visible',show);
+		sticky.inert=!show;
+		sticky.setAttribute('aria-hidden',String(!show));
+	}
 }
 function scheduleStickySummary(){
 	if(stickyFrame)return;
@@ -88,7 +99,9 @@ window.addEventListener('scroll',scheduleStickySummary,{passive:true});
 window.addEventListener('resize',scheduleStickySummary,{passive:true});
 function renderStickySummary(sum,f){
 	const sticky=$('mobileStickySummary');
-	if(page==='settings'){sticky.innerHTML='';updateStickySummary();return;}
+	sticky.dataset.stickyPage=page;
+	const panel=sticky.firstElementChild;
+	if(page==='settings'){panel.innerHTML='';updateStickySummary();return;}
 	let content='';
 	if(page==='home'){
 		const cardTotal=cardRows(month).reduce((s,t)=>s+t.display,0);
@@ -100,9 +113,13 @@ function renderStickySummary(sum,f){
 		const value=page==='tx'?cardRows(month).reduce((s,t)=>s+t.display,0):page==='plans'?f:sum;
 		const title=page==='tx'?'刷卡金額':page==='plans'?'分期負擔':'帳單金額';
 		const action=page==='tx'?'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>':page==='plans'?'<button class="tx-add" data-new="plans">＋ 新增分期</button>':'';
-		content=`<div class="sticky-summary-main"><div class="sticky-metric"><span>${title}</span><strong>${money(value)}</strong></div>${action}</div>`;
+		content=`<div class="sticky-summary-main"><div class="sticky-metric">${page==='plans'?'':`<span>${title}</span>`}<strong>${money(value)}</strong></div>${action}</div>`;
 	}
-	sticky.innerHTML=monthControls()+content;
+	const monthRow=page==='plans'
+		?`<div class="page-summary-top"><h2>本月分期付款</h2>${monthControls()}</div>`
+		:monthControls();
+	const next=monthRow+content;
+	if(panel.innerHTML!==next)panel.innerHTML=next;
 	updateStickySummary();
 	scheduleStickySummary();
 }
