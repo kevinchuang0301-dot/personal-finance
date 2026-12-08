@@ -43,4 +43,33 @@
 .summary-progress{width:100%}.summary-progress-label{display:flex;justify-content:space-between;gap:8px}.summary-progress .bar{margin:7px 0 0;height:6px}
 .home-summary-grid{gap:16px;margin-bottom:var(--page-summary-gap)}.home-summary-grid .page-summary{margin:0}
 @media(max-width:600px){:root{--page-summary-height:190px;--page-summary-gap:16px}.page-summary{padding:16px;grid-template-rows:36px 1fr 54px;gap:8px}.page-summary-top h2{font-size:15px}.page-summary-top button{height:36px;padding:7px 10px;font-size:13px}.page-summary-value{font-size:30px}.page-summary-footer{font-size:12px;gap:6px;flex-wrap:wrap}.home-summary-grid{gap:10px}.home-summary-grid .page-summary{padding:13px}.home-summary-grid .page-summary-value{font-size:clamp(17px,4.5vw,26px)}.summary-detail strong{font-size:14px}}
-</style></head><body><header><img src="icon-192.png" alt=""><div><strong>家庭記帳</strong><small>掌握每月支出，安心規劃生活 · 202612080015</small></div><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></header><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><h2>家庭記帳 · 雲端登入</h2><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div class="month"><button id="prev" aria-label="上個月">‹</button><strong id="month"></strong><button id="next" aria-label="下個月">›</button></div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script type="module" src="cloud.js?v=202612080015"></script></body></html>
+
+.page-summary-top{gap:14px}
+.summary-month{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.summary-month button{height:34px;padding:0 10px;border-radius:8px;background:#ffffff1c;color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.summary-month button:hover{background:#ffffff33}
+.summary-month button[data-month-step]{width:32px;padding:0;font-size:24px;font-weight:400;line-height:1}
+.summary-month .month-open{gap:7px;padding:0 11px}
+.month-open svg{width:17px;height:17px;flex-shrink:0}
+.month-caret{font-size:13px;line-height:1}
+.page-summary-main{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.page-summary-main .tx-add{flex-shrink:0;height:40px;font-size:14px}
+.home-summary-values,.home-summary-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.home-summary-column{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0}
+.home-summary-column>span{font-size:14px;color:#d1eee3;font-weight:500}
+.home-summary-column+.home-summary-column,.home-summary-footer>span+span{padding-left:24px;border-left:1px solid #ffffff30}
+.home-summary-column .page-summary-value{align-self:flex-start}
+#monthPicker{width:min(92vw,360px);padding:22px}
+#monthPicker h2{margin:0 0 18px}
+.pick-year-row{display:flex;gap:10px;align-items:center;margin-bottom:16px}
+.pick-year-row button{flex-shrink:0;font-size:20px;padding:8px 12px}
+.pick-year-row input{text-align:center;font-weight:700}
+.pick-months{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pick-month{padding:12px 6px}.pick-month.selected{background:#08795d;color:#fff;font-weight:700}
+@media(max-width:600px){
+.page-summary-top{gap:6px}.page-summary-top h2{font-size:14px}.summary-month{gap:3px}.summary-month button{height:30px;font-size:12px;padding:0 6px}.summary-month button[data-month-step]{width:25px;font-size:20px}.summary-month .month-open{gap:4px;padding:0 6px}.month-open svg{width:13px;height:13px}.month-caret{font-size:11px}
+.page-summary-main .tx-add{height:36px;padding:7px 9px;font-size:12px}.page-summary-main .page-summary-value{font-size:clamp(24px,6vw,30px)}
+.home-summary-values,.home-summary-footer{gap:10px}.home-summary-column+.home-summary-column,.home-summary-footer>span+span{padding-left:10px}.home-summary-column>span{font-size:12px}.home-summary-column .page-summary-value{font-size:clamp(18px,5vw,26px)}.home-summary-footer{font-size:11px}
+}
+@media(max-width:360px){.month-open svg{display:none}.page-summary-top h2{font-size:12px}.summary-month .month-open{font-size:11px}}
+</style></head><body><header><img src="icon-192.png" alt=""><div><strong>家庭記帳</strong><small>掌握每月支出，安心規劃生活 · 202612080016</small></div><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></header><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><h2>家庭記帳 · 雲端登入</h2><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="monthPicker"><h2>選擇年月</h2><div class="pick-year-row"><button type="button" data-pick-year="-1" aria-label="上一年">‹</button><input id="pickYear" type="number" min="1900" max="9999" step="1" required aria-label="年份"><button type="button" data-pick-year="1" aria-label="下一年">›</button></div><div id="pickMonths" class="pick-months"></div><div class="actions"><button type="button" id="closeMonthPicker">取消</button></div></dialog><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script type="module" src="cloud.js?v=202612080016"></script></body></html>
