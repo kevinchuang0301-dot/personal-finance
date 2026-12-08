@@ -56,10 +56,10 @@ async function start(){
 				if(auth.currentUser?.uid!==user.uid)return;
 				const data=snap.exists()?snap.data().data:blank(); rev=snap.exists()?snap.data().revision:0;
 				if(!['bills','tx','plans','rules','skipped'].every(k=>Array.isArray(data?.[k]))||!Number.isSafeInteger(rev))throw new Error('資料格式錯誤');
-				window.financeCloud={initial:data,save(value){pending=structuredClone(value);void flush();}};
+				window.financeCloud={initial:data,account:user.email||user.displayName||'已登入',save(value){pending=structuredClone(value);void flush();}};
 				if(loaded){location.reload();return;}
 				loaded=true; $('cloudGate').hidden=true; $('cloudMain').hidden=false; $('nav').hidden=false; $('backup').hidden=false; $('syncStatus').textContent='已讀取雲端資料';
-				const script=document.createElement('script');script.src='./app.js?v=202612080016';script.onerror=()=>gate('網頁載入失敗，請重新整理。');document.body.append(script);
+				const script=document.createElement('script');script.src='./app.js?v=202612080017';script.onerror=()=>gate('網頁載入失敗，請重新整理。');document.body.append(script);
 				fire.onSnapshot(ref,{includeMetadataChanges:true},s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites||busy||pending||failed)return;if((s.exists()?s.data().revision:0)!==rev){gate('其他裝置已更新資料，請重新讀取。');$('reloadCloud').hidden=false;}},e=>{if(!failed){gate('雲端連線中斷，請重新讀取。');$('reloadCloud').hidden=false;} console.error(e);});
 			}catch(e){gate('無法讀取雲端資料，請確認 Firestore 與安全規則。');$('reloadCloud').hidden=false;console.error(e);}
 		});
