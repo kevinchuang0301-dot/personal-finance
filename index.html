@@ -154,6 +154,10 @@
 .travel-error{color:#a13c35;font-size:13px}
 .travel-error:empty,#trip-estimate:empty{display:none}
 @media(max-width:600px){.travel-actions{width:100%}.travel-switch button{font-size:13px}}
+.offline-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
+.offline-link{display:inline-flex;align-items:center;min-height:40px;padding:8px 12px;border-radius:10px;background:#e7efeb;color:#155e4b;text-decoration:none}
+.offline-link[hidden],.offline-card[hidden],.offline-actions button[hidden]{display:none!important}
+@media(max-width:600px){.offline-card .topline{align-items:flex-start;flex-wrap:wrap}.offline-actions{justify-content:flex-start}}
 /* One original summary card per tab; the footer clips without reflow. */
 .summary-sticky-anchor{display:none}
 .summary-sticky-shell{display:contents}
@@ -162,4 +166,18 @@
 	.summary-sticky-shell{display:flow-root;position:sticky;top:env(safe-area-inset-top,0px);z-index:4;margin:0 0 var(--page-summary-gap);pointer-events:none;filter:drop-shadow(0 3px 6px #123b291f)}
 	.summary-sticky-shell>.page-summary{margin:0;box-shadow:none;pointer-events:auto;clip-path:inset(0 0 var(--summary-cut,0px) 0 round 18px)}
 }
-</style></head><body><div hidden aria-hidden="true"><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></div><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><img src="icon-192.png" alt="" class="login-logo"><h2>家庭記帳 · 雲端登入</h2><p class="muted">掌握每月支出，安心規劃生活</p><p class="muted">版本 202612090014</p><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="monthPicker"><h2>選擇年月</h2><div class="pick-year-row"><button type="button" data-pick-year="-1" aria-label="上一年">‹</button><input id="pickYear" type="number" min="1900" max="9999" step="1" required aria-label="年份"><button type="button" data-pick-year="1" aria-label="下一年">›</button></div><div id="pickMonths" class="pick-months"></div><div class="actions"><button type="button" id="closeMonthPicker">取消</button></div></dialog><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>window.financeVersion='202612090014';const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);const settingsSync=document.getElementById('settingsSync');if(settingsSync)settingsSync.textContent=statusEl.textContent;};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script type="module" src="cloud.js?v=202612090014"></script></body></html>
+</style></head><body><div hidden aria-hidden="true"><button id="backup" hidden>資料管理</button><button id="logout" hidden>登出</button></div><section id="cloudGate" class="card" style="max-width:480px;margin:30px auto"><img src="icon-192.png" alt="" class="login-logo"><h2>家庭記帳 · 雲端登入</h2><p class="muted">掌握每月支出，安心規劃生活</p><p class="muted">版本 202612090015</p><p id="cloudMessage">正在檢查雲端設定…</p><button class="primary" id="login" disabled>使用 Google 帳號登入</button><button id="reloadCloud" hidden>重新讀取雲端資料</button><button id="rescue" hidden>下載未同步備份</button> <a class="offline-link" id="openOffline" href="./offline.html" hidden>開啟離線記帳</a></section><main id="cloudMain" hidden><div class="notice" id="syncStatus">雲端資料</div><div id="view"></div></main><nav id="nav" hidden></nav><dialog id="monthPicker"><h2>選擇年月</h2><div class="pick-year-row"><button type="button" data-pick-year="-1" aria-label="上一年">‹</button><input id="pickYear" type="number" min="1900" max="9999" step="1" required aria-label="年份"><button type="button" data-pick-year="1" aria-label="下一年">›</button></div><div id="pickMonths" class="pick-months"></div><div class="actions"><button type="button" id="closeMonthPicker">取消</button></div></dialog><dialog id="modal"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" type="submit">儲存</button></div></form></dialog><script>window.financeVersion='202612090015';const statusEl=document.getElementById('syncStatus');const refreshStatus=()=>{const normal=['已讀取雲端資料','已同步至雲端','雲端資料'].includes(statusEl.textContent.trim());statusEl.toggleAttribute('data-sync-visible',!normal);const settingsSync=document.getElementById('settingsSync');if(settingsSync)settingsSync.textContent=statusEl.textContent;};new MutationObserver(refreshStatus).observe(statusEl,{childList:true,characterData:true,subtree:true});refreshStatus();</script><script src="./offline-core.js"></script><script>
+(() => {
+	const feedback=()=>{document.getElementById('cloudMessage').textContent='目前無法連線。請先連網登入並準備離線記帳。';document.getElementById('reloadCloud').hidden=false;document.getElementById('reloadCloud').onclick=()=>location.reload();};
+	const tryOffline=()=>{
+		const offline=window.financeOffline;
+		if(!offline){feedback();return;}
+		offline.state().then(async s=>{
+			if(s&&await offline.available(s.uid)){location.replace('./offline.html');return;}
+			feedback();
+		}).catch(feedback);
+	};
+	if(navigator.onLine===false){tryOffline();return;}
+	const script=document.createElement('script');script.type='module';script.src='./cloud.js?v=202612090015';script.onerror=tryOffline;document.body.append(script);
+})();
+</script></body></html>
