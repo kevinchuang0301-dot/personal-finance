@@ -207,7 +207,7 @@ function travelRows(items,showSource=false){
 const travelFlags={TWD:['tw','台灣'],JPY:['jp','日本'],KRW:['kr','韓國'],HKD:['hk','香港']};
 function travelFlag(currency){
 	const flag=Object.hasOwn(travelFlags,currency)?travelFlags[currency]:null;
-	return flag?`<img class="travel-flag" src="./assets/flags/${flag[0]}.svg" alt="${flag[1]}旗幟" width="32" height="24">`:'';
+	return flag?`<span class="travel-flag-label"><img class="travel-flag" src="./assets/flags/${flag[0]}.svg" alt="${flag[1]}旗幟" width="32" height="24"><span aria-hidden="true">${flag[0].toUpperCase()}</span></span>`:'';
 }
 function travelSummary(items,tab,trip){
 	const posted=items.filter(t=>t.travel.posted!==null);
