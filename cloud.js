@@ -78,6 +78,59 @@ async function syncOffline(uid,entries){
 		throw e;
 	}finally{busy=false;lock(false);setTimeout(applyRemote,0);}
 }
+function smsConfig(uid){return api.doc(store,'users',uid,'sms','config');}
+function watchSms(uid,onState,onItems,onError){
+	const config=smsConfig(uid);
+	const inbox=api.collection(store,'users',uid,'smsInbox');
+	const stopConfig=api.onSnapshot(config,s=>onState(s.exists()?s.data().key:null),onError);
+	const stopItems=api.onSnapshot(api.query(inbox,api.where('status','==','pending'),api.limit(100)),s=>onItems(s.docs.map(d=>{
+		const {stamp,amount,received}=d.data();
+		return {id:d.id,stamp,amount,received:received?.toMillis?.()||0};
+	})),onError);
+	return ()=>{stopConfig();stopItems();};
+}
+async function configureSms(uid,enable){
+	if(!window.financeCloud.isSignedIn(uid)||window.financeCloud.offline)throw Error('請先連網。');
+	const config=smsConfig(uid);
+	if(!enable){await api.deleteDoc(config);return null;}
+	const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+	await api.setDoc(config,{key});return key;
+}
+function smsRequest(uid,key){
+	return {url:'https://firestore.googleapis.com/v1/projects/'+firebaseConfig.projectId+'/databases/(default)/documents:commit',
+		doc:'projects/'+firebaseConfig.projectId+'/databases/(default)/documents/users/'+uid+'/smsInbox/',key};
+}
+async function finishSms(uid,id,review){
+	if(!window.financeCloud.isSignedIn(uid)||window.financeCloud.offline)throw Error('請先連網。');
+	if(busy||pending||failed)throw Error('帳本正在同步，請稍後再試。');
+	if(!/^[a-f0-9]{64}$/.test(id))throw Error('無效的簡訊草稿。');
+	const msg=api.doc(store,'users',uid,'smsInbox',id),ledgerRef=ref;
+	busy=true;lock(true);
+	try{
+		const result=await api.runTransaction(store,async t=>{
+			const notice=await t.get(msg);
+			if(!notice.exists()||notice.data().status!=='pending')return null;
+			if(!review){t.update(msg,{status:'discarded',key:api.deleteField()});return null;}
+			const snap=await t.get(ledgerRef), data=snap.exists()?snap.data().data:blank();
+			const current=snap.exists()?snap.data().revision:0;
+			const input=notice.data(),stamp=window.financeSms.parseStamp(input.stamp,input.received?.toMillis?.());
+			if(!stamp||!Number.isSafeInteger(input.amount)||!window.financeSms.validAmount(input.amount)
+				||!window.financeSms.validReview(review,stamp.date))throw Error('日期、金額或備註有誤，草稿仍保留。');
+			if(!Number.isSafeInteger(current)||!['bills','tx','plans','rules','skipped'].every(k=>Array.isArray(data?.[k])))throw Error('雲端帳本格式不正確。');
+			const item={id:'sms-'+id,name:review.name.trim(),date:stamp.date,month:review.month,amount:input.amount,parts:1,card:'未指定'};
+			const exists=data.tx.some(x=>x.id===item.id);
+			const next=exists?data:{...data,tx:[...data.tx,item]};
+			if(!exists){
+				if(new TextEncoder().encode(JSON.stringify(next)).length>600000)throw Error('帳本接近容量上限，草稿仍保留。');
+				t.set(ledgerRef,{revision:current+1,data:next,updatedAt:api.serverTimestamp()});
+			}
+			t.update(msg,{status:'confirmed',key:api.deleteField()});
+			return {data:next,revision:current+(exists?0:1)};
+		});
+		if(result)rev=result.revision;
+		return result;
+	}finally{busy=false;lock(false);setTimeout(applyRemote,0);}
+}
 async function start(){
 	if(!firebaseConfig.apiKey||!firebaseConfig.projectId||!firebaseConfig.authDomain||!firebaseConfig.appId){gate('尚未設定 Firebase。請先完成專案設定。');return;}
 	try {
@@ -103,7 +156,7 @@ async function start(){
 				if(auth.currentUser?.uid!==user.uid)return;
 				const data=snap.exists()?snap.data().data:blank(); rev=snap.exists()?snap.data().revision:0;
 				if(!['bills','tx','plans','rules','skipped'].every(k=>Array.isArray(data?.[k]))||!Number.isSafeInteger(rev))throw new Error('資料格式錯誤');
-				window.financeCloud={initial:data,uid:user.uid,account:user.email||user.displayName||'已登入',syncOffline,connectRemote(handler){renderRemote=handler;applyRemote();},applyRemote,isSignedIn(id){return !signingOut&&navigator.onLine!==false&&auth.currentUser?.uid===id;},save(value){if(navigator.onLine===false||window.financeCloud.offline)return;pending=structuredClone(value);void flush();}};
+				window.financeCloud={initial:data,uid:user.uid,account:user.email||user.displayName||'已登入',syncOffline,watchSms,configureSms,smsRequest,finishSms,connectRemote(handler){renderRemote=handler;applyRemote();},applyRemote,isSignedIn(id){return !signingOut&&navigator.onLine!==false&&auth.currentUser?.uid===id;},save(value){if(navigator.onLine===false||window.financeCloud.offline)return;pending=structuredClone(value);void flush();}};
 				if(loaded){location.reload();return;}
 				loaded=true; subscribedUid=user.uid; $('cloudGate').hidden=true; $('cloudMain').hidden=false; $('nav').hidden=false; $('backup').hidden=false; $('syncStatus').textContent='已讀取雲端資料';
 				window.financeLoadApp();
