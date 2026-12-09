@@ -1,7 +1,7 @@
 
 'use strict';
-const VERSION='202612090015', CACHE='finance-static-'+VERSION;
-const STATIC=['offline.html','offline-core.js','offline-page.js','icon-180.png','icon-192.png','assets/flags/tw.svg','assets/flags/jp.svg','assets/flags/kr.svg','assets/flags/hk.svg'];
+const VERSION='202612090016', CACHE='finance-static-'+VERSION;
+const STATIC=['offline.html','offline-core.js?v='+VERSION,'offline-page.js?v='+VERSION,'icon-180.png','icon-192.png','assets/flags/tw.svg','assets/flags/jp.svg','assets/flags/kr.svg','assets/flags/hk.svg'];
 const root=new URL(self.registration.scope),fallback=new URL('offline.html',root).href;
 const allowed=new Set(STATIC.map(p=>new URL(p,root).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{

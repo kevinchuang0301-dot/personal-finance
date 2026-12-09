@@ -1,7 +1,7 @@
 
 (() => {
 	'use strict';
-	const VERSION='202612090015', CACHE='finance-static-'+VERSION;
+	const VERSION='202612090016', CACHE='finance-static-'+VERSION;
 	const supported=['TWD','JPY','KRW','HKD'];
 	let access;
 	function open(){
@@ -24,7 +24,7 @@
 		});
 	}
 	const state=()=>transact(['state'],'readonly',(t,out)=>{const r=t.objectStore('state').get('active');r.onsuccess=()=>out(r.result||null);});
-	const setState=(uid,trips)=>transact(['state'],'readwrite',t=>{t.objectStore('state').put({uid,trips},'active');});
+	const setState=(uid,trips,ledger)=>transact(['state'],'readwrite',t=>{t.objectStore('state').put({uid,trips,ledger},'active');});
 	function forgetIf(predicate){
 		return transact(['state'],'readwrite',t=>{const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result&&predicate(r.result))s.delete('active');};});
 	}
@@ -65,13 +65,16 @@
 		for(const t of entries){
 			const old=seen.get(t.id);
 			if(old){
-				if(old.name!==t.name||old.date!==t.date||old.travel?.trip!==t.travel.trip||old.travel?.currency!==t.travel.currency||old.travel?.foreignMinor!==t.travel.foreignMinor)
-					throw Error('有草稿已同步但內容變更，請先核對原紀錄；手機草稿仍保留。');
+				const sameBase=old.name===t.name&&old.date===t.date;
+				const same=t.travel?(old.travel?.trip===t.travel.trip&&old.travel?.currency===t.travel.currency&&old.travel?.foreignMinor===t.travel.foreignMinor)
+					:(!old.travel&&old.parts===1&&old.month===t.month&&old.amount===t.amount);
+				if(!sameBase||!same)throw Error('有草稿可能已同步但內容不同，請先核對原紀錄；手機草稿仍保留。');
 				continue;
 			}
+			seen.set(t.id,t);
+			if(!t.travel){added.push(t);continue;}
 			const trip=known.get(t.travel.trip);
 			if(!trip||trip.archived||trip.currency!==t.travel.currency)throw Error(`「${t.travel.tripName}」已移除或幣別不符，未寫入；草稿仍保留。`);
-			seen.set(t.id,t);
 			added.push({...t,travel:{...t.travel,tripName:trip.name||t.travel.tripName,rate:trip.currency==='TWD'?1:trip.rate??t.travel.rate??null}});
 		}
 		const next=added.length?{...data,tx:[...data.tx,...added]}:data;
@@ -100,19 +103,18 @@
 		}
 		throw Error('離線檔案尚未備妥，請連網重新整理後再試。');
 	}
-	async function prepare(uid,trips,canPrepare){
+	async function prepare(uid,trips,canPrepare,ledger=null){
 		if(!uid)throw Error('請先在線上登入');
 		const clean=snapshot(trips);
-		if(!clean.length)throw Error('請先到刷卡頁新增一個旅程，再準備離線。');
 		await readyFiles();
 		if(!canPrepare?.())throw Error('請連網登入原本帳號後再準備離線。');
-		await setState(uid,clean);
+		await setState(uid,clean,ledger);
 		if(!canPrepare())await forgetIf(s=>s.uid===uid);
 	}
-	async function refresh(uid,trips){
+	async function refresh(uid,trips,ledger){
 		const clean=snapshot(trips);
 		return transact(['state'],'readwrite',t=>{
-			const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result?.uid===uid)s.put({uid,trips:clean},'active');};
+			const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result?.uid===uid)s.put({uid,trips:clean,ledger:r.result.ledger?ledger:null},'active');};
 		});
 	}
 	const available=async uid=>{const s=await state();return !!(s?.uid===uid&&await caches.has(CACHE));};

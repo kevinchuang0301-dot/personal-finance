@@ -362,6 +362,14 @@ document.addEventListener('click',e=>{
 });
 
 
+
+function makeLedgerSnapshot(){
+	return {time:new Date().toISOString(),
+		bills:db.bills.map(b=>({name:b.name,month:b.month,amount:b.amount,paid:!!b.paid})),
+		tx:db.tx.filter(t=>t.parts===1&&!isTripProfile(t)).map(t=>({name:t.name,date:t.date||'',month:t.month,amount:t.amount,pending:t.travel?.posted===null})),
+		plans:db.plans.map(p=>({name:p.name,month:p.month,amount:p.amount,parts:p.parts,firstAmount:p.firstAmount??null,historyThrough:p.historyThrough??null}))};
+}
+
 let offlineBusy=false,offlineNotice='';
 function offlineBlock(settings=false){
 	const uid=window.financeCloud?.uid;
@@ -369,19 +377,22 @@ function offlineBlock(settings=false){
 	return `<section class="card offline-card" ${settings?'':'hidden'} data-offline-panel="${settings?'settings':'home'}"><div class="topline"><div class="grow"><h2>離線記帳</h2><div class="muted" data-offline-state>${settings?'正在確認這台裝置…':''}</div></div><div class="offline-actions">
 	${settings?'<button type="button" data-offline-prepare="1">準備離線記帳</button>':''}
 	<a class="offline-link" data-offline-open href="./offline.html" hidden>離線草稿</a>
-	<button class="primary" type="button" data-offline-sync="1" hidden>同步草稿</button></div></div></section>`;
+	<button class="primary" type="button" data-offline-sync="1" hidden>同步草稿</button></div></div>${settings?'<label class="offline-keep"><input type="checkbox" data-offline-ledger>在這台裝置下載唯讀帳本快照</label><p class="muted offline-keep-note">選填。勾選後按「準備離線記帳」或「更新離線資料」。請勿在公用裝置開啟。</p>':''}</section>`;
 }
 async function refreshOfflineUI(){
 	const panel=document.querySelector('[data-offline-panel]'),uid=window.financeCloud?.uid,offline=window.financeOffline;
 	if(!panel||!uid||!offline)return;
 	try{
-		const [ready,drafts]=await Promise.all([offline.available(uid),offline.list(uid)]);
+		const [ready,drafts,state]=await Promise.all([offline.available(uid),offline.list(uid),offline.state()]);
 		if(!panel.isConnected||uid!==window.financeCloud?.uid)return;
 		const settings=panel.dataset.offlinePanel==='settings',visible=settings||drafts.length>0||!!offlineNotice||(ready&&navigator.onLine===false);
 		panel.hidden=!visible;
 		panel.querySelector('[data-offline-state]').textContent=offlineNotice||(
 			drafts.length?`${drafts.length} 筆待同步` : ready?'可離線使用：已準備這台裝置':'在有網路時準備，之後可離線新增旅遊草稿。');
 		panel.querySelector('[data-offline-open]').hidden=!ready;
+		const opt=panel.querySelector('[data-offline-ledger]');
+		if(opt&&!opt.dataset.loaded){opt.checked=state?.uid===uid&&!!state.ledger;opt.dataset.loaded='1';}
+		if(opt)opt.disabled=offlineBusy||navigator.onLine===false;
 		const prepare=panel.querySelector('[data-offline-prepare]');
 		if(prepare){prepare.disabled=offlineBusy||navigator.onLine===false;prepare.textContent=ready?'更新離線資料':'準備離線記帳';}
 		const sync=panel.querySelector('[data-offline-sync]');
@@ -393,6 +404,10 @@ function entriesFromOfflineDrafts(drafts,uid){
 	const profiles=new Map(activeTripProfiles().map(trip=>[trip.id,trip]));
 	return drafts.map(d=>{
 		if(d.owner!==uid||!/^off-[0-9a-f-]{36}$/.test(d.id)||!validName(d.name)||!validTravelDate(d.date))throw Error('草稿格式不正確，未同步；原草稿仍保留。');
+		if(d.kind==='card'){
+			if(!validMonth(d.month)||d.month<d.date.slice(0,7)||!validMoney(d.amount)||d.amount<1)throw Error('有一般刷卡草稿的金額或入帳月份不正確，未同步。');
+			return {id:d.id,name:d.name,date:d.date,month:d.month,amount:d.amount,parts:1,card:'未指定'};
+		}
 		// The cloud transaction does the final duplicate and active-trip check against the newest ledger.
 		const trip=profiles.get(d.trip);
 		const entry={id:d.id,name:d.name,date:d.date,month:d.date.slice(0,7),amount:0,parts:1,card:'未指定',
@@ -409,7 +424,8 @@ async function handleOffline(action){
 	void refreshOfflineUI();
 	try{
 		if(action==='prepare'){
-			await offline.prepare(uid,activeTripProfiles(),()=>window.financeCloud?.isSignedIn?.(uid));
+			const keep=document.querySelector('[data-offline-ledger]')?.checked;
+			await offline.prepare(uid,activeTripProfiles(),()=>window.financeCloud?.isSignedIn?.(uid),keep?makeLedgerSnapshot():null);
 			if(uid!==window.financeCloud?.uid)throw Error('登入帳號已變更，請重新準備。');
 			offlineNotice='可離線使用：現在可以開飛航模式、關掉重開測試。';
 		}else{
@@ -419,7 +435,7 @@ async function handleOffline(action){
 			db=result.data;
 			await offline.remove(uid,drafts);
 			offlineNotice=`已確認同步 ${drafts.length} 筆${result.added===drafts.length?'':'（已存在的草稿未重複新增）'}。`;
-			render();
+			refreshOfflineSnapshot();render();
 		}
 	}catch(e){offlineNotice=e?.message||'未完成；本機草稿仍保留。';}
 	finally{offlineBusy=false;void refreshOfflineUI();}
@@ -435,7 +451,7 @@ window.addEventListener('focus',refreshOfflineUI);
 
 function refreshOfflineSnapshot(){
 	const uid=window.financeCloud?.uid;
-	if(uid&&window.financeOffline)void window.financeOffline.refresh(uid,activeTripProfiles()).catch(()=>{});
+	if(uid&&window.financeOffline)void window.financeOffline.refresh(uid,activeTripProfiles(),makeLedgerSnapshot()).catch(()=>{});
 }
 window.addEventListener('finance-cloud-committed',refreshOfflineSnapshot);
 
