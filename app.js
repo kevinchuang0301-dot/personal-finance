@@ -242,8 +242,9 @@ function openTripProfile(id=null){
 	${locked?'<p class="muted travel-copy">已建立的旅程固定使用同一幣別；要用另一種幣別，請新增旅程。</p>':''}
 	<label for="profile-rate">預設匯率（1 外幣＝多少台幣，選填）</label><input type="number" inputmode="decimal" min="0.00000001" max="1000000" step="any" id="profile-rate" name="rate" value="${esc(current?.rate??'')}">
 	<p class="muted travel-copy">跟著帳本同步，套用到這個旅程的所有待入帳試算，不會改動已入帳金額。</p><p role="alert" class="travel-error" id="profile-error"></p>
-	<div class="actions"><button type="button" id="profile-cancel">取消</button><button type="submit" class="primary">儲存</button></div>
-	${current?`<div class="trip-delete-area"><button type="button" class="mini danger" data-trip-delete="${esc(current.id)}">刪除旅程</button><p class="muted travel-copy">只移除旅程頁籤，原刷卡仍保留在「全部」。</p></div>`:''}</form>`;
+	<div class="actions${current?' profile-edit-actions':''}">
+	${current?`<button type="button" class="trip-delete-link" data-trip-delete="${esc(current.id)}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>刪除旅程</span></button>`:''}
+	<button type="button" id="profile-cancel">取消</button><button type="submit" class="primary">儲存</button></div></form>`;
 	const currencyField=$('profile-currency'),rateField=$('profile-rate');
 	const updateProfileRate=()=>{
 		const local=currencyField.value==='TWD';
