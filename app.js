@@ -209,7 +209,7 @@ function travelSummary(items,tab,trip){
 	if(tab==='tx'){
 		const count=items.length,percent=count?posted.length/count*100:0;
 		const amount=foreignValue(sumTravel(items,amountMinor),trip.currency);
-		const progress=count?`<div class="summary-progress"><div class="summary-progress-label"><span>已入帳 ${posted.length} / ${count} 筆</span><span>${Math.round(percent)}%</span></div>${bar(percent)}</div>`:'';
+		const progress=`<div class="summary-progress"><div class="summary-progress-label"><span>已入帳 ${count?`${posted.length} / ${count}`:'0'} 筆</span><span>進度 ${Math.round(percent)}%</span></div>${bar(percent)}</div>`;
 		return `<section class="card hero page-summary travel-tx-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2></div><div class="page-summary-main"><div class="page-summary-value">${amount}</div><button class="tx-add" type="button" data-travel-new="1">＋ 新增外幣刷卡</button></div><div class="page-summary-footer">${progress}</div></section>`;
 	}
 
