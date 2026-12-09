@@ -205,7 +205,14 @@ function travelRows(items,showSource=false){
 }
 function travelSummary(items,tab,trip){
 	const posted=items.filter(t=>t.travel.posted!==null);
-	return `<section class="card hero page-summary home-unified-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2>${tab==='tx'?'<button class="tx-add" type="button" data-travel-new="1">＋ 新增外幣刷卡</button>':''}</div><div class="home-summary-values"><div class="home-summary-column"><span>${esc(trip.currency)} 刷卡總額</span><div class="page-summary-value">${foreignValue(sumTravel(items,amountMinor),trip.currency)}</div></div><div class="home-summary-column"><span>已入帳台幣</span><div class="page-summary-value">${posted.length?money(sumTravel(posted,t=>t.amount)):'—'}</div></div></div><div class="page-summary-footer home-summary-footer"><span>待入帳 ${items.length-posted.length} 筆</span><span>依旅程統計，不分月份</span></div></section>`;
+	if(tab==='tx'){
+		const count=items.length,percent=count?posted.length/count*100:0;
+		const amount=count?foreignValue(sumTravel(items,amountMinor),trip.currency):'';
+		const progress=count?`<div class="summary-progress"><div class="summary-progress-label"><span>已入帳 ${posted.length} / ${count} 筆</span><span>${Math.round(percent)}%</span></div>${bar(percent)}</div>`:'';
+		return `<section class="card hero page-summary travel-tx-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2></div><div class="page-summary-main"><div class="page-summary-value">${amount}</div><button class="tx-add" type="button" data-travel-new="1">＋ 新增外幣刷卡</button></div><div class="page-summary-footer${count?'':' travel-progress-empty'}">${progress}</div></section>`;
+	}
+
+	return `<section class="card hero page-summary home-unified-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2></div><div class="home-summary-values"><div class="home-summary-column"><span>${esc(trip.currency)} 刷卡總額</span><div class="page-summary-value">${foreignValue(sumTravel(items,amountMinor),trip.currency)}</div></div><div class="home-summary-column"><span>已入帳台幣</span><div class="page-summary-value">${posted.length?money(sumTravel(posted,t=>t.amount)):'—'}</div></div></div><div class="page-summary-footer home-summary-footer"><span>待入帳 ${items.length-posted.length} 筆</span><span>依旅程統計，不分月份</span></div></section>`;
 }
 function travelPage(tab){
 	const trip=getTrip(travelMode[tab]);
