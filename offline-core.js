@@ -1,9 +1,12 @@
 
 (() => {
 	'use strict';
-	const VERSION='202612090016', CACHE='finance-static-'+VERSION;
+	const VERSION='202612090017', CACHE='finance-static-'+VERSION;
 	const supported=['TWD','JPY','KRW','HKD'];
 	let access;
+	const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('finance-offline-access'):null;
+	if(channel)channel.onmessage=()=>window.dispatchEvent(new Event('finance-local-access'));
+	function accessChanged(){channel?.postMessage('changed');}
 	function open(){
 		if(!access)access=new Promise((resolve,reject)=>{
 			const r=indexedDB.open('finance-offline-v1',1);
@@ -24,9 +27,8 @@
 		});
 	}
 	const state=()=>transact(['state'],'readonly',(t,out)=>{const r=t.objectStore('state').get('active');r.onsuccess=()=>out(r.result||null);});
-	const setState=(uid,trips,ledger)=>transact(['state'],'readwrite',t=>{t.objectStore('state').put({uid,trips,ledger},'active');});
 	function forgetIf(predicate){
-		return transact(['state'],'readwrite',t=>{const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result&&predicate(r.result))s.delete('active');};});
+		return transact(['state'],'readwrite',t=>{const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result&&predicate(r.result))s.delete('active');};}).then(accessChanged);
 	}
 	const list=uid=>transact(['drafts'],'readonly',(t,out)=>{const r=t.objectStore('drafts').index('owner').getAll(uid);r.onsuccess=()=>out(r.result);});
 	function saveDraft(uid,entry){
@@ -103,20 +105,21 @@
 		}
 		throw Error('離線檔案尚未備妥，請連網重新整理後再試。');
 	}
-	async function prepare(uid,trips,canPrepare,ledger=null){
-		if(!uid)throw Error('請先在線上登入');
-		const clean=snapshot(trips);
-		await readyFiles();
-		if(!canPrepare?.())throw Error('請連網登入原本帳號後再準備離線。');
-		await setState(uid,clean,ledger);
-		if(!canPrepare())await forgetIf(s=>s.uid===uid);
+	const isLedger=ledger=>!!ledger?.time&&['bills','tx','plans','rules','skipped'].every(k=>Array.isArray(ledger?.data?.[k]));
+	let installing;
+	function ensureFiles(){
+		if(!installing)installing=readyFiles().catch(error=>{installing=null;throw error;});
+		return installing;
 	}
-	async function refresh(uid,trips,ledger){
+	async function refresh(uid,trips,ledger,canStore){
+		if(!uid||!isLedger(ledger)||!canStore?.())return;
 		const clean=snapshot(trips);
-		return transact(['state'],'readwrite',t=>{
-			const s=t.objectStore('state'),r=s.get('active');r.onsuccess=()=>{if(r.result?.uid===uid)s.put({uid,trips:clean,ledger:r.result.ledger?ledger:null},'active');};
+		await transact(['state'],'readwrite',t=>{
+			if(canStore())t.objectStore('state').put({uid,trips:clean,ledger},'active');
 		});
+		accessChanged();
+		return ensureFiles();
 	}
-	const available=async uid=>{const s=await state();return !!(s?.uid===uid&&await caches.has(CACHE));};
-	window.financeOffline={state,prepare,refresh,available,list,saveDraft,remove,forgetIf,mergeEntries};
+	const available=async uid=>{const s=await state();return !!(s?.uid===uid&&isLedger(s.ledger)&&await caches.has(CACHE)&&await controllerReady(navigator.serviceWorker?.controller));};
+	window.financeOffline={state,refresh,available,isLedger,list,saveDraft,remove,forgetIf,mergeEntries};
 })();
