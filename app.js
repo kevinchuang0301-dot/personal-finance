@@ -204,13 +204,18 @@ function travelRows(items,showSource=false){
 		return `<div class="line travel-row"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted">${esc(t.date)}${posted?` · 帳單 ${esc(t.month)}`:''}</div>${showSource?travelLabel(t):''}</div><div class="travel-values"><strong>${foreignValue(amountMinor(t),x.currency)}</strong><div class="muted"><span class="travel-badge ${posted?'travel-posted':'travel-wait'}">${posted?'已入帳':'待入帳'}</span> ${posted?money(t.amount):estimate}</div></div><div class="travel-actions"><button type="button" class="mini" data-edit="tx:${esc(t.id)}">${posted?'編輯':'編輯／補入帳'}</button><button type="button" class="mini danger" data-del="tx:${esc(t.id)}">刪除</button></div></div>`;
 	}).join('');
 }
+const travelFlags={TWD:['tw','台灣'],JPY:['jp','日本'],KRW:['kr','韓國'],HKD:['hk','香港']};
+function travelFlag(currency){
+	const flag=Object.hasOwn(travelFlags,currency)?travelFlags[currency]:null;
+	return flag?`<img class="travel-flag" src="./assets/flags/${flag[0]}.svg" alt="${flag[1]}旗幟" width="32" height="24">`:'';
+}
 function travelSummary(items,tab,trip){
 	const posted=items.filter(t=>t.travel.posted!==null);
 	if(tab==='tx'){
 		const count=items.length,percent=count?posted.length/count*100:0;
 		const amount=foreignValue(sumTravel(items,amountMinor),trip.currency);
 		const progress=`<div class="summary-progress"><div class="summary-progress-label"><span>已入帳 ${count?`${posted.length} / ${count}`:'0'} 筆</span><span>進度 ${Math.round(percent)}%</span></div>${bar(percent)}</div>`;
-		return `<section class="card hero page-summary travel-tx-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2></div><div class="page-summary-main"><div class="page-summary-value">${amount}</div><button class="tx-add" type="button" data-travel-new="1">＋ 新增外幣刷卡</button></div><div class="page-summary-footer">${progress}</div></section>`;
+		return `<section class="card hero page-summary travel-tx-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2>${travelFlag(trip.currency)}</div><div class="page-summary-main"><div class="page-summary-value">${amount}</div><button class="tx-add" type="button" data-travel-new="1">＋ 新增外幣刷卡</button></div><div class="page-summary-footer">${progress}</div></section>`;
 	}
 
 	return `<section class="card hero page-summary home-unified-summary"><div class="page-summary-top"><h2 class="travel-title">${esc(trip.name)}</h2></div><div class="home-summary-values"><div class="home-summary-column"><span>${esc(trip.currency)} 刷卡總額</span><div class="page-summary-value">${foreignValue(sumTravel(items,amountMinor),trip.currency)}</div></div><div class="home-summary-column"><span>已入帳台幣</span><div class="page-summary-value">${posted.length?money(sumTravel(posted,t=>t.amount)):'—'}</div></div></div><div class="page-summary-footer home-summary-footer"><span>待入帳 ${items.length-posted.length} 筆</span><span>依旅程統計，不分月份</span></div></section>`;
