@@ -184,6 +184,7 @@ function removeTrip(id){
 	db.tx=db.tx.filter(t=>t.id!==meta);
 	if(count)db.tx.push({id:meta,type:'trip-profile',name:trip.name,amount:0,parts:0,profile:{...trip,archived:true}});
 	for(const tab of ['tx','stats'])if(travelMode[tab]===id)travelMode[tab]=null;
+	if(profileDialog.open)profileDialog.close();
 	save();render();
 }
 function travelLabel(t){
@@ -219,7 +220,7 @@ function travelPage(tab){
 	if(!trip){travelMode[tab]=null;return tab==='stats'?renderStats(month):'';}
 	const items=rowsForTrip(trip.id);
 	const summary=travelSummary(items,tab,trip)+travelSwitcher(tab);
-	if(tab==='tx')return summary+`<section class="card"><div class="topline"><div class="grow"><h2>旅程刷卡明細</h2><span class="muted">${items.length} 筆 · ${trip.rate?esc('旅程匯率 1 '+trip.currency+' ≈ NT$ '+trip.rate):'未設定預設匯率'}</span></div><div class="travel-trip-actions"><button class="mini" data-trip-edit="${esc(trip.id)}">編輯旅程</button><button class="mini danger" data-trip-delete="${esc(trip.id)}">刪除旅程</button></div></div><p class="muted travel-copy">輸入外幣金額和名稱即可先記下來。銀行入帳後編輯原本那一筆，不必新增。</p>${travelRows(items)||empty('還沒有這趟旅程的刷卡紀錄')}</section>`;
+	if(tab==='tx')return summary+`<section class="card"><div class="topline"><div class="grow"><h2>旅程刷卡明細</h2><span class="muted">${items.length} 筆 · ${trip.rate?esc('旅程匯率 1 '+trip.currency+' ≈ NT$ '+trip.rate):'未設定預設匯率'}</span></div><button class="mini" type="button" data-trip-edit="${esc(trip.id)}">編輯旅程</button></div><p class="muted travel-copy">輸入外幣金額和名稱即可先記下來。銀行入帳後編輯原本那一筆，不必新增。</p>${travelRows(items)||empty('還沒有這趟旅程的刷卡紀錄')}</section>`;
 	return summary+`<section class="card"><h2>旅程刷卡明細</h2>${travelRows(items)||empty('還沒有紀錄，可到「刷卡」的旅程頁新增。')}</section>`;
 }
 const travelDialog=document.createElement('dialog');
@@ -241,7 +242,8 @@ function openTripProfile(id=null){
 	${locked?'<p class="muted travel-copy">已建立的旅程固定使用同一幣別；要用另一種幣別，請新增旅程。</p>':''}
 	<label for="profile-rate">預設匯率（1 外幣＝多少台幣，選填）</label><input type="number" inputmode="decimal" min="0.00000001" max="1000000" step="any" id="profile-rate" name="rate" value="${esc(current?.rate??'')}">
 	<p class="muted travel-copy">跟著帳本同步，套用到這個旅程的所有待入帳試算，不會改動已入帳金額。</p><p role="alert" class="travel-error" id="profile-error"></p>
-	<div class="actions"><button type="button" id="profile-cancel">取消</button><button type="submit" class="primary">儲存</button></div></form>`;
+	<div class="actions"><button type="button" id="profile-cancel">取消</button><button type="submit" class="primary">儲存</button></div>
+	${current?`<div class="trip-delete-area"><button type="button" class="mini danger" data-trip-delete="${esc(current.id)}">刪除旅程</button><p class="muted travel-copy">只移除旅程頁籤，原刷卡仍保留在「全部」。</p></div>`:''}</form>`;
 	const currencyField=$('profile-currency'),rateField=$('profile-rate');
 	const updateProfileRate=()=>{
 		const local=currencyField.value==='TWD';
