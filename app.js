@@ -512,7 +512,7 @@ document.addEventListener('click',e=>{
 	if(isOffline()&&e.target.closest('[data-offline-disabled]')){e.preventDefault();e.stopImmediatePropagation();}
 },true);
 
-function render(){ ensureBills(month);let sum=total(month),paid=rows(month).filter(b=>b.paid).reduce((s,b)=>s+b.amount,0),f=forecast(month),end=db.plans.filter(p=>shift(p.month,p.parts)>month).map(p=>shift(p.month,p.parts)).sort().at(-1)||month;let html='';
+function render(generate=true){ if(generate)ensureBills(month);let sum=total(month),paid=rows(month).filter(b=>b.paid).reduce((s,b)=>s+b.amount,0),f=forecast(month),end=db.plans.filter(p=>shift(p.month,p.parts)>month).map(p=>shift(p.month,p.parts)).sort().at(-1)||month;let html='';
 if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div>${homeTravelActions()}</div>${offlineBlock()}<div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
 if(page==='bills'){let all=rows(month),pending=all.filter(b=>!b.paid),done=all.filter(b=>b.paid);html=`${pageSummary('生活繳費提醒',pending.length+' 項待繳',`<button class="tx-add" data-manage="1">⚙ ${manageBills?'關閉管理':'項目管理'}</button>`,`<div class="summary-progress"><div class="summary-progress-label"><span>已完成 ${done.length} / ${all.length} 項</span><span>${all.length?Math.round(done.length/all.length*100):0}%</span></div>${bar(all.length?done.length/all.length*100:0)}</div>`)}<div class="card"><h3>待繳費 · ${pending.length} 項</h3>${listBills(pending)}<h3 class="group-label">已完成 · ${done.length} 項</h3>${listBills(done)}</div>${manageBills?`<div class="card"><div class="topline"><h2>週期繳費設定</h2><button class="primary" data-new="rules">＋ 新增項目</button></div><p class="muted">拖曳左側把手調整順序。</p><div id="ruleOrder">${db.rules.map(ruleRow).join('')||empty('尚未設定週期項目')}</div></div>`:''}`;}
 if(page==='tx'&&travelMode.tx)html=travelPage('tx');
@@ -605,3 +605,17 @@ $('ledgerFile').onchange=async e=>{
 	}catch(error){alert('匯入失敗：'+error.message);}
 };
 updateOfflineBanner();render();void refreshOfflineSnapshot();
+const cloud=window.financeCloud;
+cloud.connectRemote?.((latest,accept)=>{
+	const active=document.activeElement;
+	if(document.querySelector('dialog[open],.rule-row.dragging')||
+		(active?.matches('input[data-bill-amount]')&&active.value!==active.defaultValue))return false;
+	accept();
+	confirmed=structuredClone(latest);db=structuredClone(latest);
+	render(false);void refreshOfflineSnapshot();
+	return true;
+});
+const resumeRemote=()=>setTimeout(()=>cloud.applyRemote?.(),0);
+document.addEventListener('close',resumeRemote,true);
+document.addEventListener('focusout',resumeRemote);
+document.addEventListener('dragend',resumeRemote);
