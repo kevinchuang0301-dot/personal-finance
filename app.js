@@ -162,20 +162,45 @@ function tripProfiles(){
 }
 function getTrip(id){return tripProfiles().find(p=>p.id===id);}
 const rowsForTrip=id=>db.tx.filter(t=>t.travel?.trip===id).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+
+function activeTripProfiles(){return tripProfiles().filter(p=>!p.archived);}
+function rateForTrip(trip,entry=null){
+	if(trip.currency==='TWD')return 1;
+	if(trip.id===legacyTrip.id&&!db.tx.some(t=>t.id==='meta-'+trip.id))return trip.rate??entry?.travel?.rate??null;
+	return trip.rate;
+}
 function travelSwitcher(tab){
-	const profiles=tripProfiles(),curr=travelMode[tab];
+	const profiles=activeTripProfiles(),curr=travelMode[tab];
 	const btn=(label,id)=>`<button type="button" data-travel-page="${tab}" data-travel-trip="${esc(id)}" aria-pressed="${curr===id||(!curr&&!id)}">${esc(label)}</button>`;
-	return `<div class="travel-switch" role="group" aria-label="${tab==='tx'?'刷卡範圍':'統計範圍'}">${btn(tab==='tx'?'全部':'月份','')}${tab==='tx'?'<button type="button" class="travel-plus" data-trip-add="1" aria-label="新增旅程" title="新增旅程">＋</button>':''}${profiles.map(p=>btn(tab==='stats'&&p.id===legacyTrip.id?'旅程｜'+p.name:p.name,p.id)).join('')}</div>`;
+	return `<div class="travel-switch" role="group" aria-label="${tab==='tx'?'刷卡範圍':'統計範圍'}"><div class="travel-tabs">${btn(tab==='tx'?'全部':'月份','')}${profiles.map(p=>btn(p.name,p.id)).join('')}</div>${tab==='tx'?'<button type="button" class="travel-plus" data-trip-add="1" aria-label="新增旅程" title="新增旅程">＋</button>':''}</div>`;
+}
+function removeTrip(id){
+	const trip=getTrip(id);
+	if(!trip||trip.archived)return;
+	const count=rowsForTrip(id).length,meta='meta-'+id;
+	const message=count?`要刪除「${trip.name}」頁籤嗎？已有的 ${count} 筆刷卡會保留，可回「全部」查看。`:`要刪除空的旅程「${trip.name}」嗎？`;
+	if(!confirm(message))return;
+	if(navigator.onLine===false){alert('目前離線，請連線後再刪除。');return;}
+	db.tx=db.tx.filter(t=>t.id!==meta);
+	if(count)db.tx.push({id:meta,type:'trip-profile',name:trip.name,amount:0,parts:0,profile:{...trip,archived:true}});
+	for(const tab of ['tx','stats'])if(travelMode[tab]===id)travelMode[tab]=null;
+	save();render();
+}
+function travelLabel(t){
+	const trip=getTrip(t.travel.trip);
+	return `<span class="travel-badge travel-source">旅遊刷卡 · ${esc(trip?.name||t.travel.tripName||'旅程')}</span>`;
 }
 function monthlyTravelPending(selected){
 	const pending=db.tx.filter(t=>t.travel?.posted===null&&t.month===selected).sort((a,b)=>b.date.localeCompare(a.date));
-	return pending.length?`<div class="travel-pending"><h3>外幣刷卡待入帳</h3><p class="muted travel-copy">尚未計入本月台幣金額。</p>${travelRows(pending)}</div>`:'';
+	return pending.length?`<div class="travel-pending"><h3>外幣刷卡待入帳</h3><p class="muted travel-copy">尚未計入本月台幣金額。</p>${travelRows(pending,true)}</div>`:'';
 }
-function travelRows(items){
+function travelRows(items,showSource=false){
+	const profiles=new Map(tripProfiles().map(t=>[t.id,t]));
 	return items.map(t=>{
-		const x=t.travel;
-		const status=x.posted===null?(x.rate?`約 ${money(Math.round(amountMinor(t)/currencyScale(x.currency)*x.rate))} · 待入帳`:'待入帳 · 未設定試算匯率'):`已入帳 ${money(t.amount)}`;
-		return `<div class="line travel-row"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted">${esc(t.date)} · ${esc(x.category||'未分類')}${x.posted===null?'':` · 帳單 ${esc(t.month)}`}</div></div><div class="travel-values"><strong>${foreignValue(amountMinor(t),x.currency)}</strong><div class="muted">${status}</div></div><div class="travel-actions"><button type="button" class="mini" data-edit="tx:${esc(t.id)}">${x.posted===null?'補入帳／編輯':'編輯'}</button><button type="button" class="mini danger" data-del="tx:${esc(t.id)}">刪除</button></div></div>`;
+		const x=t.travel,posted=x.posted!==null,trip=profiles.get(x.trip);
+		const rate=trip?rateForTrip(trip,t):x.rate;
+		const estimate=rate!==null&&rate>0?`約 ${money(Math.round(amountMinor(t)/currencyScale(x.currency)*rate))}`:'未設定試算匯率';
+		return `<div class="line travel-row"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted">${esc(t.date)}${posted?` · 帳單 ${esc(t.month)}`:''}</div>${showSource?travelLabel(t):''}</div><div class="travel-values"><strong>${foreignValue(amountMinor(t),x.currency)}</strong><div class="muted"><span class="travel-badge ${posted?'travel-posted':'travel-wait'}">${posted?'已入帳':'待入帳'}</span> ${posted?money(t.amount):estimate}</div></div><div class="travel-actions"><button type="button" class="mini" data-edit="tx:${esc(t.id)}">${posted?'編輯':'編輯／補入帳'}</button><button type="button" class="mini danger" data-del="tx:${esc(t.id)}">刪除</button></div></div>`;
 	}).join('');
 }
 function travelSummary(items,tab,trip){
@@ -187,16 +212,8 @@ function travelPage(tab){
 	if(!trip){travelMode[tab]=null;return tab==='stats'?renderStats(month):'';}
 	const items=rowsForTrip(trip.id);
 	const summary=travelSummary(items,tab,trip)+travelSwitcher(tab);
-	if(tab==='tx')return summary+`<section class="card"><div class="topline"><div class="grow"><h2>旅程刷卡明細</h2><span class="muted">${items.length} 筆 · ${trip.rate?esc('預設 1 '+trip.currency+' ≈ NT$ '+trip.rate):'未設定預設匯率'}</span></div><button class="mini" data-trip-edit="${esc(trip.id)}">編輯旅程</button></div><p class="muted travel-copy">輸入外幣金額和名稱即可先記下來。銀行入帳後編輯原本那一筆，不必新增。</p>${travelRows(items)||empty('還沒有這趟旅程的刷卡紀錄')}</section>`;
-	const groups=new Map();
-	for(const t of items){
-		const label=t.travel.category||'未分類';
-		const g=groups.get(label)||{foreign:0,count:0,posted:0,postedCount:0};
-		g.foreign+=amountMinor(t);g.count++;
-		if(t.travel.posted!==null){g.posted+=t.amount;g.postedCount++;}
-		groups.set(label,g);
-	}
-	return summary+`<section class="card"><h2>旅程消費分類</h2><p class="muted travel-copy">以原始外幣金額排序；台幣只算已核對的帳單金額與另列手續費。</p>${[...groups].sort((a,b)=>b[1].foreign-a[1].foreign).map(([label,g])=>`<div class="line travel-row"><div class="grow"><strong>${esc(label)}</strong><div class="muted">${g.count} 筆 · 待入帳 ${g.count-g.postedCount} 筆</div></div><div class="travel-values"><strong>${foreignValue(g.foreign,trip.currency)}</strong><div class="muted">${g.postedCount?money(g.posted):'台幣未入帳'}</div></div></div>`).join('')||empty('還沒有旅程紀錄，可到「刷卡」的旅程頁新增。')}</section><section class="card"><h2>旅程刷卡明細</h2>${travelRows(items)||empty('還沒有紀錄')}</section>`;
+	if(tab==='tx')return summary+`<section class="card"><div class="topline"><div class="grow"><h2>旅程刷卡明細</h2><span class="muted">${items.length} 筆 · ${trip.rate?esc('旅程匯率 1 '+trip.currency+' ≈ NT$ '+trip.rate):'未設定預設匯率'}</span></div><div class="travel-trip-actions"><button class="mini" data-trip-edit="${esc(trip.id)}">編輯旅程</button><button class="mini danger" data-trip-delete="${esc(trip.id)}">刪除旅程</button></div></div><p class="muted travel-copy">輸入外幣金額和名稱即可先記下來。銀行入帳後編輯原本那一筆，不必新增。</p>${travelRows(items)||empty('還沒有這趟旅程的刷卡紀錄')}</section>`;
+	return summary+`<section class="card"><h2>旅程刷卡明細</h2>${travelRows(items)||empty('還沒有紀錄，可到「刷卡」的旅程頁新增。')}</section>`;
 }
 const travelDialog=document.createElement('dialog');
 travelDialog.id='travelDialog';
@@ -216,7 +233,7 @@ function openTripProfile(id=null){
 	<label for="profile-currency">幣別</label><select required id="profile-currency" name="currency" ${locked?'disabled':''}><option value="">請選擇</option>${Object.entries(travelCurrencies).map(([c,label])=>`<option value="${c}"${current?.currency===c?' selected':''}>${label}（${c}）</option>`).join('')}</select>
 	${locked?'<p class="muted travel-copy">已建立的旅程固定使用同一幣別；要用另一種幣別，請新增旅程。</p>':''}
 	<label for="profile-rate">預設匯率（1 外幣＝多少台幣，選填）</label><input type="number" inputmode="decimal" min="0.00000001" max="1000000" step="any" id="profile-rate" name="rate" value="${esc(current?.rate??'')}">
-	<p class="muted travel-copy">跟著帳本同步，只套用到之後新增的紀錄。台幣金額以銀行帳單為準。</p><p role="alert" class="travel-error" id="profile-error"></p>
+	<p class="muted travel-copy">跟著帳本同步，套用到這個旅程的所有待入帳試算，不會改動已入帳金額。</p><p role="alert" class="travel-error" id="profile-error"></p>
 	<div class="actions"><button type="button" id="profile-cancel">取消</button><button type="submit" class="primary">儲存</button></div></form>`;
 	const currencyField=$('profile-currency'),rateField=$('profile-rate');
 	const updateProfileRate=()=>{
@@ -245,44 +262,42 @@ function openTripProfile(id=null){
 function validTripProfile(t){
 	const p=t.profile;
 	return !!(p&&validId(p.id)&&t.id==='meta-'+p.id&&validName(p.name)&&p.name.length<=40&&t.name===p.name
-	&&isCurrency(p.currency)&&isTripRate(p.rate)&&(p.currency!=='TWD'||p.rate===1)&&t.parts===0&&t.amount===0&&!t.travel);
+	&&isCurrency(p.currency)&&isTripRate(p.rate)&&(p.currency!=='TWD'||p.rate===1)&&(p.archived==null||typeof p.archived==='boolean')&&t.parts===0&&t.amount===0&&!t.travel);
 }
+
 function openTravelForm(record=null){
 	travelEdit=record?.id||null;
 	const x=record?.travel,date=record?.date||localDay(),trip=getTrip(x?.trip||travelMode.tx);
-	if(!trip)return;
-	const currency=x?.currency||trip.currency,scale=currencyScale(currency);
-	const rateDefault=currency==='TWD'?1:record?x?.rate:trip.rate;
-	const category=travelCategories.map(c=>`<option${x?.category===c?' selected':''}>${c}</option>`).join('');
-	travelDialog.innerHTML=`<form id="travelForm"><h2>${record?'編輯／補入帳':'新增外幣刷卡'}</h2><p class="muted travel-copy">${esc(trip.name)} · ${esc(currency)}${rateDefault?esc(' · 試算 1 '+currency+' ≈ NT$ '+rateDefault):''}</p>
-	<div class="field"><label for="trip-name">買了什麼</label><input id="trip-name" name="name" required maxlength="100" value="${esc(record?.name||'')}" placeholder="例如：弘大烤肉"></div>
+	if(!trip||(!record&&trip.archived))return;
+	const currency=x?.currency||trip.currency,scale=currencyScale(currency),rate=rateForTrip(trip,record);
+	const postedBefore=!!x&&x.posted!==null;
+	const billingMonth=postedBefore?record.month:[localDay().slice(0,7),date.slice(0,7)].sort().at(-1);
+	const primary=`<div class="field"><label for="trip-name">買了什麼</label><input id="trip-name" name="name" required maxlength="100" value="${esc(record?.name||'')}" placeholder="例如：弘大烤肉"></div>
 	<div class="field"><label for="trip-foreign">外幣金額（${esc(currency)}）</label><input id="trip-foreign" name="foreign" type="number" inputmode="${scale===1?'numeric':'decimal'}" min="${1/scale}" max="100000000" step="${1/scale}" required value="${record?esc(amountMinor(record)/scale):''}"></div>
-	<details ${record?'open':''}><summary>日期、分類、換算與入帳</summary>
-	<div class="form-grid travel-form-grid"><div><label for="trip-date">消費日期</label><input id="trip-date" name="date" type="date" required value="${esc(date)}"></div>
-	<div><label for="trip-category">分類（選填）</label><select id="trip-category" name="category"><option value="">未分類</option>${category}</select></div></div>
-	<label for="trip-rate">試算匯率（1 ${esc(currency)}＝多少台幣，選填）</label><input id="trip-rate" name="rate" type="number" inputmode="decimal" min="0.00000001" max="1000000" step="any" value="${esc(rateDefault??'')}" ${currency==='TWD'?'readonly':''}>
-	<p class="muted travel-copy">${currency==='TWD'?'台幣固定 1:1，不需換算。':'預填旅程匯率，也可以只調整這筆試算，不會改動旅程設定。'}</p>
-	<div class="form-grid travel-form-grid"><div><label for="trip-posted">帳單台幣金額（選填）</label><input id="trip-posted" name="posted" type="number" inputmode="numeric" min="1" max="100000000" step="1" value="${esc(x?.posted??'')}"></div>
-	<div><label for="trip-fee">另列手續費（選填）</label><input id="trip-fee" name="fee" type="number" inputmode="numeric" min="0" max="100000000" step="1" value="${esc(x?.fee||'')}"></div></div>
-	<label for="trip-month">入帳月份（有帳單金額才計入）</label><input id="trip-month" name="month" type="month" value="${esc(x?.posted!=null?record.month:'')}">
-	<p class="muted travel-copy">入帳金額若已含手續費，請不要再填手續費欄。</p></details>
+	<div class="field"><label for="trip-date">消費日期</label><input id="trip-date" name="date" type="date" required value="${esc(date)}"></div>`;
+	const billing=`<div class="field"><label for="trip-posted">信用卡帳單金額（台幣）</label><input id="trip-posted" name="posted" type="number" inputmode="numeric" min="1" max="100000000" step="1" value="${postedBefore?esc(record.amount):''}" placeholder="未收到帳單可留空"></div><p class="muted travel-copy">填帳單上的台幣金額；若要一併計入手續費，直接填合計。<span id="trip-month-note">${esc(billingMonth)}</span> 入帳。</p>`;
+	travelDialog.innerHTML=`<form id="travelForm"><h2>${record?'編輯／補入帳':'新增外幣刷卡'}</h2><p class="muted travel-copy">${esc(trip.name)} · ${esc(currency)}${rate?esc(' · 旅程匯率 1 '+currency+' ≈ NT$ '+rate):''}</p>
+	${record?billing+`<details><summary>調整原始消費內容</summary>${primary}</details>`:primary}
+	${record?`<details><summary>調整入帳月份（選填）</summary><label for="trip-month">入帳月份</label><input id="trip-month" name="month" type="month" value="${esc(billingMonth)}"></details>`:`<details><summary>已有信用卡帳單？</summary>${billing}</details>`}
 	<p id="trip-estimate" class="muted travel-copy" aria-live="polite"></p><p id="trip-error" class="travel-error" role="alert"></p>
 	<div class="actions"><button type="button" id="trip-cancel">取消</button><button class="primary" type="submit">儲存</button></div></form>`;
 	const form=$('travelForm');
 	const update=()=>{
-		const amount=Number(form.elements.foreign.value),rate=Number(form.elements.rate.value);
-		$('trip-estimate').textContent=amount>0&&rate>0?`試算約 ${money(Math.round(amount*rate))}（以銀行入帳為準）`:'';
+		const amount=Number(form.elements.foreign.value),nowMonth=localDay().slice(0,7),dateMonth=form.elements.date.value.slice(0,7);
+		$('trip-month-note').textContent=form.elements.month?.value||[nowMonth,dateMonth].sort().at(-1);
+		$('trip-estimate').textContent=amount>0&&rate>0&&!form.elements.posted.value&&currency!=='TWD'?`依旅程匯率約 ${money(Math.round(amount*rate))}`:'';
 	};
 	form.addEventListener('input',update);update();
 	form.addEventListener('submit',e=>{
 		e.preventDefault();
 		const err=$('trip-error'),data=Object.fromEntries(new FormData(form)),name=data.name.trim();
-		const foreign=Number(data.foreign),foreignMinor=Math.round(foreign*scale),rate=data.rate===''?null:Number(data.rate),posted=data.posted===''?null:Number(data.posted),fee=Number(data.fee||0);
+		const foreign=Number(data.foreign),foreignMinor=Math.round(foreign*scale),posted=data.posted===''?null:Number(data.posted);
 		if(!name||!Number.isSafeInteger(foreignMinor)||foreignMinor<=0||foreign>100000000||!validTravelDate(data.date)){err.textContent='請確認消費名稱、外幣金額和日期。';return;}
-		if(posted!==null&&!validMonth(data.month)){err.textContent='請依帳單填入帳月份。';return;}
-		if(posted===null&&fee){err.textContent='填了帳單台幣金額後，才能加另列手續費。';return;}
-		const item={id:travelEdit||uid(),name,date:data.date,month:posted===null?data.date.slice(0,7):data.month,amount:(posted??0)+fee,parts:1,card:record?.card||'未指定',travel:{trip:trip.id,tripName:trip.name,currency,foreignMinor,rate,category:data.category,posted,fee}};
-		if(!validTravel(item)){err.textContent='請確認金額、匯率和月份格式。';return;}
+		const dateMonth=data.date.slice(0,7);
+		const billMonth=posted===null?dateMonth:(data.month||[localDay().slice(0,7),dateMonth].sort().at(-1));
+		if(posted!==null&&(!validMonth(billMonth)||billMonth<dateMonth)){err.textContent='入帳月份不能早於消費月份。';return;}
+		const item={id:travelEdit||uid(),name,date:data.date,month:billMonth,amount:posted??0,parts:1,card:record?.card||'未指定',travel:{trip:trip.id,tripName:trip.name,currency,foreignMinor,rate,category:x?.category||'',posted,fee:0}};
+		if(!validTravel(item)){err.textContent='請確認金額或日期格式。';return;}
 		if(navigator.onLine===false){err.textContent='目前離線，未儲存。請保留表單，連線後再儲存。';return;}
 		const index=db.tx.findIndex(t=>t.id===item.id);
 		if(index<0)db.tx.push(item);else db.tx[index]=item;
@@ -310,9 +325,10 @@ function validTravel(t){
 document.addEventListener('click',e=>{
 	const button=e.target.closest('button');if(!button)return;
 	const tab=button.dataset.travelPage,id=button.dataset.travelTrip;
-	if((tab==='tx'||tab==='stats')&&(!id||getTrip(id))){travelMode[tab]=id||null;window.scrollTo(0,0);render();}
+	if((tab==='tx'||tab==='stats')&&(!id||activeTripProfiles().some(p=>p.id===id))){travelMode[tab]=id||null;window.scrollTo(0,0);render();}
 	if(button.dataset.tripAdd)openTripProfile();
 	if(button.dataset.tripEdit)openTripProfile(button.dataset.tripEdit);
+	if(button.dataset.tripDelete)removeTrip(button.dataset.tripDelete);
 	if(button.dataset.travelNew)openTravelForm();
 });
 
@@ -320,7 +336,7 @@ function render(){ ensureBills(month);let sum=total(month),paid=rows(month).filt
 if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div></div><div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
 if(page==='bills'){let all=rows(month),pending=all.filter(b=>!b.paid),done=all.filter(b=>b.paid);html=`${pageSummary('生活繳費提醒',pending.length+' 項待繳',`<button class="tx-add" data-manage="1">⚙ ${manageBills?'關閉管理':'項目管理'}</button>`,`<div class="summary-progress"><div class="summary-progress-label"><span>已完成 ${done.length} / ${all.length} 項</span><span>${all.length?Math.round(done.length/all.length*100):0}%</span></div>${bar(all.length?done.length/all.length*100:0)}</div>`)}<div class="card"><h3>待繳費 · ${pending.length} 項</h3>${listBills(pending)}<h3 class="group-label">已完成 · ${done.length} 項</h3>${listBills(done)}</div>${manageBills?`<div class="card"><div class="topline"><h2>週期繳費設定</h2><button class="primary" data-new="rules">＋ 新增項目</button></div><p class="muted">拖曳左側把手調整順序。</p><div id="ruleOrder">${db.rules.map(ruleRow).join('')||empty('尚未設定週期項目')}</div></div>`:''}`;}
 if(page==='tx'&&travelMode.tx)html=travelPage('tx');
-else if(page==='tx'){let list=cardRows(month);html=`${pageSummary('本月已刷卡金額',money(list.reduce((s,t)=>s+t.display,0)),'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>',`<span>${list.length} 筆消費紀錄</span><span>含本月分期，非完整信用卡帳單</span>`)}${travelSwitcher('tx')}<section class="card tx-list"><div class="topline"><h2>刷卡明細</h2><span class="muted">共 ${list.length} 筆</span></div>${list.map(t=>`<div class="line tx-entry"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted tx-date">${esc(t.date||t.month)}</div></div><span class="amount">${money(t.display)}</span><div class="tx-actions">${action(t.source,t.id)}</div></div>`).join('')||empty('本月沒有刷卡紀錄')}${monthlyTravelPending(month)}</section>`;}
+else if(page==='tx'){let list=cardRows(month);html=`${pageSummary('本月已刷卡金額',money(list.reduce((s,t)=>s+t.display,0)),'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>',`<span>${list.length} 筆消費紀錄</span><span>含本月分期，非完整信用卡帳單</span>`)}${travelSwitcher('tx')}<section class="card tx-list"><div class="topline"><h2>刷卡明細</h2><span class="muted">共 ${list.length} 筆</span></div>${list.map(t=>`<div class="line tx-entry"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted tx-date">${esc(t.date||t.month)}</div>${t.travel?travelLabel(t):''}</div><span class="amount">${money(t.display)}</span><div class="tx-actions">${action(t.source,t.id)}</div></div>`).join('')||empty('本月沒有刷卡紀錄')}${monthlyTravelPending(month)}</section>`;}
 if(page==='plans'){let active=db.plans.filter(p=>p.month<=month&&shift(p.month,p.parts)>month),future=db.plans.filter(p=>p.month>month),closed=db.plans.filter(p=>shift(p.month,p.parts)<=month);let horizon=Array.from({length:121},(_,i)=>shift(month,i+1));let lower=horizon.find(m=>forecast(m)<f);html=`${pageSummary('本月分期付款',money(f),'<button class="tx-add" data-new="plans">＋ 新增分期</button>',`<div class="summary-detail"><span>下次負擔低於本月</span><strong>${lower||'—'}</strong></div><div class="summary-detail"><span>全部分期結束後</span><strong>${active.length||future.length?end:'無分期'}</strong></div>`)}<div class="card"><div class="topline"><h2>進行中的分期（${active.length}）</h2></div>${active.map(planCard).join('')||empty('本月無進行中的分期')}${future.length?`<h3 class="group-label">尚未開始（${future.length}）</h3>${future.map(planCard).join('')}`:''}<p class="muted">分期進度依首期帳單月份推算，包含畫面所選月份這一期，不代表已繳費。</p></div><div class="card"><h2>未來十二個月分期負擔</h2>${charts(Array.from({length:12},(_,i)=>[shift(month,i),forecast(shift(month,i))]))}</div><div class="card"><h2>消費模擬</h2><div class="form-grid"><div><label for="simPrice">預計金額</label><input id="simPrice" type="number" min="1" max="100000000" step="1" value="36000"></div><div><label for="simParts">分期期數</label><input id="simParts" type="number" min="2" max="120" step="1" value="12"></div><div><label for="simStart">首期月份</label><input id="simStart" type="month" value="${month}"></div></div><div id="simResult" class="sim-result"></div><p class="muted">零利率模擬，尾期補足差額，不會儲存正式紀錄。</p></div><div class="card"><details><summary>已結束的分期紀錄（${closed.length}）</summary>${closed.map(planCard).join('')||empty('沒有已結束紀錄')}</details></div>`;}
 if(page==='stats')html=travelMode.stats?travelPage('stats'):renderStats(month);
 if(page==='settings')html=`<section class="card hero page-summary settings-summary"><div class="page-summary-top"><h2>設定</h2><button type="button" class="tx-add settings-refresh" data-settings-refresh="1" aria-label="重新整理網頁"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg>重新整理</button></div><div class="page-summary-main"><div class="page-summary-value">家庭記帳</div></div><div class="page-summary-footer"><span>版本 ${esc(window.financeVersion)}</span></div></section><section class="card settings-card"><h2>資料管理</h2><div class="line"><div class="grow"><strong>匯出與匯入</strong><div class="muted">備份帳本、合併匯入或完整還原</div></div><button class="primary" data-settings-backup="1">資料管理</button></div></section><section class="card settings-card"><h2>帳號與雲端</h2><div class="line"><div class="grow"><strong>Google 帳號</strong><div class="muted">${esc(window.financeCloud.account||'已登入')}</div></div><button class="danger" data-settings-logout="1">登出</button></div><div class="line"><div class="grow"><strong>雲端同步</strong><div class="muted" id="settingsSync">${esc($('syncStatus').textContent)}</div></div></div></section><section class="card settings-card"><h2>關於</h2><div class="line"><div class="grow"><strong>家庭記帳</strong><div class="muted">掌握每月支出，安心規劃生活</div></div><span class="muted">${esc(window.financeVersion)}</span></div></section>`;
