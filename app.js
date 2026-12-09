@@ -205,10 +205,23 @@ function travelRows(items,showSource=false){
 	}).join('');
 }
 const travelFlags={TWD:['tw','台灣'],JPY:['jp','日本'],KRW:['kr','韓國'],HKD:['hk','香港']};
-function travelFlag(currency){
+function travelFlag(currency,showCode=true){
 	const flag=Object.hasOwn(travelFlags,currency)?travelFlags[currency]:null;
-	return flag?`<span class="travel-flag-label"><img class="travel-flag" src="./assets/flags/${flag[0]}.svg" alt="${flag[1]}旗幟" width="32" height="24"><span aria-hidden="true">${flag[0].toUpperCase()}</span></span>`:'';
+	return flag?`<span class="travel-flag-label"><img class="travel-flag" src="./assets/flags/${flag[0]}.svg" alt="${flag[1]}旗幟" width="32" height="24">${showCode?`<span aria-hidden="true">${flag[0].toUpperCase()}</span>`:''}</span>`:'';
 }
+
+function homeTravelActions(){
+	const trips=activeTripProfiles();
+	if(!trips.length)return '';
+	const totals=new Map();
+	for(const t of db.tx)if(t.travel)totals.set(t.travel.trip,(totals.get(t.travel.trip)||0)+amountMinor(t));
+	return `<div class="home-travel-actions" role="group" aria-label="旅遊刷卡快速操作">${trips.map(trip=>{
+		const total=totals.get(trip.id)||0;
+		const amount=trip.currency==='TWD'||trip.currency==='KRW'?foreignValue(total,trip.currency):new Intl.NumberFormat('zh-TW',{style:'currency',currency:trip.currency}).format(total/currencyScale(trip.currency));
+		return `<button type="button" class="home-travel-action" data-home-trip="${esc(trip.id)}" aria-label="${esc(`新增${trip.name}旅遊刷卡，原幣累積 ${amount}`)}">${travelFlag(trip.currency,false)}<span class="home-travel-name" title="${esc(trip.name)}">${esc(trip.name)}</span><span class="home-travel-amount">${esc(amount)}</span></button>`;
+	}).join('')}</div>`;
+}
+
 function travelSummary(items,tab,trip){
 	const posted=items.filter(t=>t.travel.posted!==null);
 	if(tab==='tx'){
@@ -280,9 +293,9 @@ function validTripProfile(t){
 	&&isCurrency(p.currency)&&isTripRate(p.rate)&&(p.currency!=='TWD'||p.rate===1)&&(p.archived==null||typeof p.archived==='boolean')&&t.parts===0&&t.amount===0&&!t.travel);
 }
 
-function openTravelForm(record=null){
+function openTravelForm(record=null,tripId=null){
 	travelEdit=record?.id||null;
-	const x=record?.travel,date=record?.date||localDay(),trip=getTrip(x?.trip||travelMode.tx);
+	const x=record?.travel,date=record?.date||localDay(),trip=getTrip(x?.trip||tripId||travelMode.tx);
 	if(!trip||(!record&&trip.archived))return;
 	const currency=x?.currency||trip.currency,scale=currencyScale(currency),rate=rateForTrip(trip,record);
 	const postedBefore=!!x&&x.posted!==null;
@@ -345,10 +358,11 @@ document.addEventListener('click',e=>{
 	if(button.dataset.tripEdit)openTripProfile(button.dataset.tripEdit);
 	if(button.dataset.tripDelete)removeTrip(button.dataset.tripDelete);
 	if(button.dataset.travelNew)openTravelForm();
+	if(page==='home'&&button.dataset.homeTrip)openTravelForm(null,button.dataset.homeTrip);
 });
 
 function render(){ ensureBills(month);let sum=total(month),paid=rows(month).filter(b=>b.paid).reduce((s,b)=>s+b.amount,0),f=forecast(month),end=db.plans.filter(p=>shift(p.month,p.parts)>month).map(p=>shift(p.month,p.parts)).sort().at(-1)||month;let html='';
-if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div></div><div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
+if(page==='home'){let list=cardRows(month),pending=rows(month).filter(b=>!b.paid).length;html=`${homeSummary(list.reduce((s,t)=>s+t.display,0),f,db.plans.filter(p=>installment(p,month)>0).length)}<div class="card"><div class="topline"><div><h2>生活繳費提醒</h2><span class="muted">${pending?`尚有 ${pending} 項未完成`:'本月無待繳項目'}</span></div><button data-page="bills">查看提醒 ›</button></div></div><div class="card"><h2>快速操作</h2><div class="grid"><button class="primary" data-new="tx">＋ 新增刷卡</button><button data-new="plans">＋ 新增分期</button></div>${homeTravelActions()}</div><div class="card"><div class="topline"><h2>本月近期刷卡紀錄</h2><button data-page="tx">查看全部 ›</button></div>${list.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)).slice(0,5).map(t=>`<div class="line"><div class="grow">${esc(t.name)}<br><span class="muted">${esc(t.date||t.month)}</span></div><span class="amount">${money(t.display)}</span></div>`).join('')||empty('本月無刷卡紀錄')}</div>`;}
 if(page==='bills'){let all=rows(month),pending=all.filter(b=>!b.paid),done=all.filter(b=>b.paid);html=`${pageSummary('生活繳費提醒',pending.length+' 項待繳',`<button class="tx-add" data-manage="1">⚙ ${manageBills?'關閉管理':'項目管理'}</button>`,`<div class="summary-progress"><div class="summary-progress-label"><span>已完成 ${done.length} / ${all.length} 項</span><span>${all.length?Math.round(done.length/all.length*100):0}%</span></div>${bar(all.length?done.length/all.length*100:0)}</div>`)}<div class="card"><h3>待繳費 · ${pending.length} 項</h3>${listBills(pending)}<h3 class="group-label">已完成 · ${done.length} 項</h3>${listBills(done)}</div>${manageBills?`<div class="card"><div class="topline"><h2>週期繳費設定</h2><button class="primary" data-new="rules">＋ 新增項目</button></div><p class="muted">拖曳左側把手調整順序。</p><div id="ruleOrder">${db.rules.map(ruleRow).join('')||empty('尚未設定週期項目')}</div></div>`:''}`;}
 if(page==='tx'&&travelMode.tx)html=travelPage('tx');
 else if(page==='tx'){let list=cardRows(month);html=`${pageSummary('本月已刷卡金額',money(list.reduce((s,t)=>s+t.display,0)),'<button class="tx-add" data-new="tx">＋ 新增刷卡</button>',`<span>${list.length} 筆消費紀錄</span><span>含本月分期，非完整信用卡帳單</span>`)}${travelSwitcher('tx')}<section class="card tx-list"><div class="topline"><h2>刷卡明細</h2><span class="muted">共 ${list.length} 筆</span></div>${list.map(t=>`<div class="line tx-entry"><div class="grow"><strong>${esc(t.name)}</strong><div class="muted tx-date">${esc(t.date||t.month)}</div>${t.travel?travelLabel(t):''}</div><span class="amount">${money(t.display)}</span><div class="tx-actions">${action(t.source,t.id)}</div></div>`).join('')||empty('本月沒有刷卡紀錄')}${monthlyTravelPending(month)}</section>`;}
