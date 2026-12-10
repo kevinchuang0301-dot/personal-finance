@@ -1,6 +1,6 @@
 
 'use strict';
-const VERSION='202612101407', CACHE='finance-static-'+VERSION;
+const VERSION='202612090019', CACHE='finance-static-'+VERSION;
 const STATIC=['index.html','app.js?v='+VERSION,'sms.js?v='+VERSION,'offline-core.js?v='+VERSION,'offline.html','manifest.json','icon-180.png','icon-192.png','assets/flags/tw.svg','assets/flags/jp.svg','assets/flags/kr.svg','assets/flags/hk.svg'];
 const root=new URL(self.registration.scope),fallback=new URL('index.html',root).href;
 const allowed=new Set(STATIC.map(p=>new URL(p,root).href));
