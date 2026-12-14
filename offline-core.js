@@ -1,7 +1,7 @@
 
 (() => {
 	'use strict';
-	const VERSION='202612140001', CACHE='finance-static-'+VERSION;
+	const VERSION='202612140002', CACHE='finance-static-'+VERSION;
 	const supported=['TWD','JPY','KRW','HKD'];
 	let access;
 	const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('finance-offline-access'):null;
